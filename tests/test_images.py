@@ -71,6 +71,7 @@ async def test_generate_image_text_only(tmp_path: Path):
         OWNER_TELEGRAM_ID=1,
         OPENROUTER_API_KEY="k",
         DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
+        WORKSPACE_DIR=str(tmp_path),
     )
     deps = AgentDeps(db=None, settings=settings)
     deps.collect_file = MagicMock()
@@ -114,6 +115,7 @@ async def test_generate_image_with_input_and_config(tmp_path: Path):
         OWNER_TELEGRAM_ID=1,
         OPENROUTER_API_KEY="k",
         DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
+        WORKSPACE_DIR=str(tmp_path),
     )
     deps = AgentDeps(db=None, settings=settings)
     deps.collect_file = MagicMock()

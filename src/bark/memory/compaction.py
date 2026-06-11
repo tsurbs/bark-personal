@@ -62,6 +62,14 @@ async def summarize_session(
         through_message_id=messages[-1].id,
         thread_id=thread_id,
     )
+    try:
+        from bark.memory.embeddings import embed_text
+
+        embedding, _ = await embed_text(settings, summary_text)
+        summary.embedding = embedding
+    except Exception:
+        pass
+
     db.add(summary)
     return summary
 
@@ -116,4 +124,37 @@ async def get_latest_session_summary(
     row = result.scalar_one_or_none()
     if row is None:
         return None
+    return row.summary, row.created_at
+
+
+async def get_relevant_session_summary(
+    db: AsyncSession,
+    settings: Settings,
+    chat_id: int,
+    user_text: str,
+) -> tuple[str, datetime] | None:
+    if not user_text.strip():
+        return await get_latest_session_summary(db, chat_id)
+
+    try:
+        from bark.memory.embeddings import embed_text
+
+        query_embedding, _ = await embed_text(settings, user_text)
+    except Exception:
+        return await get_latest_session_summary(db, chat_id)
+
+    distance = Summary.embedding.cosine_distance(query_embedding)
+    result = await db.execute(
+        select(Summary)
+        .where(
+            Summary.chat_id == chat_id,
+            Summary.thread_id.is_not(None),
+            Summary.embedding.is_not(None),
+        )
+        .order_by(distance)
+        .limit(1)
+    )
+    row = result.scalar_one_or_none()
+    if row is None:
+        return await get_latest_session_summary(db, chat_id)
     return row.summary, row.created_at

@@ -108,7 +108,9 @@ def _format_api_error(resp: httpx.Response) -> str:
     return str(body)[:500]
 
 
-def _save_data_url_to_file(data_url: str, filename: str | None) -> tuple[Path, str]:
+def _save_data_url_to_file(
+    data_url: str, filename: str | None, files_dir: Path
+) -> tuple[Path, str]:
     if "base64," not in data_url:
         raise ValueError("Model did not return an image.")
 
@@ -120,7 +122,8 @@ def _save_data_url_to_file(data_url: str, filename: str | None) -> tuple[Path, s
     if not Path(out_name).suffix:
         out_name = f"{out_name}.{ext}"
 
-    out_path = Path("/tmp") / out_name
+    files_dir.mkdir(parents=True, exist_ok=True)
+    out_path = files_dir / out_name
     out_path.write_bytes(base64.b64decode(b64_data))
     return out_path, ext
 
@@ -138,7 +141,7 @@ async def generate_image(
     Use input_images for image-to-image workflows: editing, style transfer, or
     combining multiple reference images. Each entry may be a local file path or
     an http(s) URL. When the user sends a photo, pass the saved path from their
-    message (e.g. ``[Image saved at: /tmp/...]``).
+    message (e.g. ``[Image saved at: ...]``).
 
     aspect_ratio accepts values like 1:1, 16:9, 9:16. image_size accepts 1K,
     2K, or 4K when supported by the configured model.
@@ -185,7 +188,7 @@ async def generate_image(
         )
 
     try:
-        out_path, _ext = _save_data_url_to_file(data_url, filename)
+        out_path, _ext = _save_data_url_to_file(data_url, filename, settings.files_dir)
     except ValueError as exc:
         raise ModelRetry(str(exc)) from exc
     caption_prompt = prompt[:100]

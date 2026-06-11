@@ -19,12 +19,13 @@ from bark.conversation.timing import TurnTimer
 from bark.conversation.tokens import TurnTokenTracker, record_prompt_breakdown
 from bark.db.models import Chat
 from bark.mcp import load_mcp_toolsets_from_settings
-from bark.memory.compaction import get_latest_session_summary
+from bark.memory.compaction import get_relevant_session_summary
 from bark.memory.fts import search_memories
 from bark.memory.store import (
     build_message_history,
     count_tokens,
     get_or_create_chat,
+    maybe_rotate_for_topic_shift,
     maybe_rotate_idle_session,
     save_message,
 )
@@ -53,7 +54,8 @@ async def prepare_agent_turn(
         chat = await get_or_create_chat(db, chat_id, chat_kind)
     with _step(timer, "session check"):
         chat = await maybe_rotate_idle_session(db, settings, chat)
-    session_summary = await get_latest_session_summary(db, chat_id)
+        chat = await maybe_rotate_for_topic_shift(db, settings, chat, user_text)
+    session_summary = await get_relevant_session_summary(db, settings, chat_id, user_text)
     with _step(timer, "memory search"):
         memories = await search_memories(db, settings, user_text, token_tracker=token_tracker)
     memory_texts = [m.content for m in memories]
@@ -115,7 +117,7 @@ async def handle_agent_turn(
     )
     with _step(timer, "save user message"):
         await save_message(db, chat, "user", user_text)
-    final_text, files = await stream_agent_turn(
+    final_text, files, _keyboard = await stream_agent_turn(
         agent,
         deps,
         user_text,

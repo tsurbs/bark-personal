@@ -2,6 +2,7 @@
 
 import asyncio
 import mimetypes
+from datetime import UTC, datetime
 from pathlib import Path
 
 import boto3
@@ -21,6 +22,32 @@ async def send_file(ctx: RunContext[AgentDeps], path: str, caption: str = "") ->
     send = SendFile(path=file_path, caption=caption, as_photo=as_photo)
     ctx.deps.collect_file(send)
     return send
+
+
+async def list_files(ctx: RunContext[AgentDeps], limit: int = 50) -> str:
+    """List previously created or received files (generated images, uploads, workspace outputs).
+
+    Files are kept in the persistent workspace, so you can re-send any of them
+    later with send_file. Returns paths sorted by most recently modified.
+    """
+    workspace = Path(ctx.deps.settings.workspace_dir)
+    if not workspace.exists():
+        return "No files yet."
+
+    entries = sorted(
+        (p for p in workspace.rglob("*") if p.is_file() and not p.name.startswith(".")),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )[:limit]
+    if not entries:
+        return "No files yet."
+
+    lines = []
+    for p in entries:
+        stat = p.stat()
+        modified = datetime.fromtimestamp(stat.st_mtime, tz=UTC).strftime("%Y-%m-%d %H:%M")
+        lines.append(f"{p} ({stat.st_size} bytes, modified {modified} UTC)")
+    return "\n".join(lines)
 
 
 async def upload_to_s3(

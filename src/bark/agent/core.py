@@ -20,6 +20,8 @@ from bark.tools import github_tools, google_tools, memory_tools, notion_tools
 from bark.tools import images as image_tools
 from bark.tools import reminders as reminder_tools
 from bark.tools import shell as shell_tools
+from bark.tools import threads as thread_tools
+from bark.tools import ui as ui_tools
 from bark.tools import web as web_tools
 
 logger = logging.getLogger(__name__)
@@ -71,6 +73,7 @@ def create_agent(
     agent.tool(memory_tools.recall)
     agent.tool(memory_tools.recall_conversation)
     agent.tool(memory_tools.forget)
+    agent.tool(thread_tools.merge_threads)
     agent.tool(reminder_tools.schedule_reminder)
     agent.tool(reminder_tools.list_reminders)
     agent.tool(reminder_tools.cancel_reminder)
@@ -81,6 +84,8 @@ def create_agent(
     agent.tool(notion_tools.read_notion_page)
     agent.tool(image_tools.generate_image)
     agent.tool(file_tools.send_file)
+    agent.tool(ui_tools.attach_buttons)
+    agent.tool(file_tools.list_files)
     agent.tool(file_tools.upload_to_s3)
     agent.tool(shell_tools.run_bash)
     agent.tool(shell_tools.run_python)

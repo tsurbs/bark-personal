@@ -23,6 +23,7 @@ class Settings(BaseSettings):
         alias="ALLOWED_TELEGRAM_IDS",
     )
     owner_name: str = Field(default="Owner", alias="OWNER_NAME")
+    thread_badge_enabled: bool = Field(default=True, alias="THREAD_BADGE_ENABLED")
 
     # LLM (OpenRouter)
     openrouter_api_key: str = Field(alias="OPENROUTER_API_KEY")
@@ -55,6 +56,23 @@ class Settings(BaseSettings):
     memory_top_k: int = Field(default=5, alias="MEMORY_TOP_K")
     conversation_recall_limit: int = Field(default=8, alias="CONVERSATION_RECALL_LIMIT")
     session_idle_minutes: int = Field(default=120, alias="SESSION_IDLE_MINUTES")
+    embedding_model: str = Field(
+        default="openai/text-embedding-3-small",
+        alias="EMBEDDING_MODEL",
+    )
+    topic_shift_enabled: bool = Field(default=True, alias="TOPIC_SHIFT_ENABLED")
+    topic_shift_similarity_threshold: float = Field(
+        default=0.35,
+        alias="TOPIC_SHIFT_SIMILARITY_THRESHOLD",
+    )
+    topic_shift_min_thread_messages: int = Field(
+        default=4,
+        alias="TOPIC_SHIFT_MIN_THREAD_MESSAGES",
+    )
+    topic_shift_recent_user_messages: int = Field(
+        default=5,
+        alias="TOPIC_SHIFT_RECENT_USER_MESSAGES",
+    )
 
     # Optional integrations
     tavily_api_key: str | None = Field(default=None, alias="TAVILY_API_KEY")
@@ -105,6 +123,11 @@ class Settings(BaseSettings):
         if isinstance(value, int):
             return [value]
         return [int(part.strip()) for part in str(value).split(",") if part.strip()]
+
+    @property
+    def files_dir(self) -> Path:
+        """Persistent directory for agent-created and user-uploaded files."""
+        return self.workspace_dir / "files"
 
     @property
     def all_allowed_telegram_ids(self) -> set[int]:

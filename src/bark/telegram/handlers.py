@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-import tempfile
+import re
+import uuid
 from pathlib import Path
 
 from aiogram import Bot, F, Router
@@ -17,12 +18,22 @@ from bark.conversation.constants import MODEL_PRESETS
 from bark.conversation.turn import prepare_agent_turn
 from bark.memory.store import get_or_create_chat, save_message, start_new_thread
 from bark.telegram.approval import ApprovalManager
+from bark.telegram.formatting import thread_badge
+from bark.telegram.keyboards import button_label_for_callback, decode_ui_callback_data
 from bark.telegram.streaming import send_files, stream_agent_reply
 from bark.telegram.voice import transcribe_voice
 
 logger = logging.getLogger(__name__)
 
 router = Router()
+
+
+def _incoming_file_path(settings: Settings, original_name: str | None, suffix: str) -> Path:
+    """Build a persistent, collision-free path for a file the user sent."""
+    settings.files_dir.mkdir(parents=True, exist_ok=True)
+    stem = Path(original_name).stem if original_name else "upload"
+    stem = re.sub(r"[^\w.-]+", "_", stem) or "upload"
+    return settings.files_dir / f"{stem}_{uuid.uuid4().hex[:8]}{suffix}"
 
 
 def _chat_kind(message: Message) -> str:
@@ -85,6 +96,7 @@ async def _handle_agent_turn(
         bot=bot,
     )
     await save_message(db, chat, "user", user_text)
+    display_prefix = thread_badge(chat.thread_id) if settings.thread_badge_enabled else None
     final_text, files = await stream_agent_reply(
         bot,
         message.chat.id,
@@ -92,10 +104,14 @@ async def _handle_agent_turn(
         deps,
         user_text,
         message_history=history,
+        display_prefix=display_prefix,
     )
     await save_message(db, chat, "assistant", final_text)
     if files:
-        await send_files(bot, message.chat.id, files)
+        try:
+            await send_files(bot, message.chat.id, files)
+        except Exception:
+            logger.exception("Failed to send assistant files")
 
 
 @router.message(CommandStart())
@@ -171,6 +187,33 @@ async def on_deny(callback: CallbackQuery, approval_manager: ApprovalManager) ->
     await callback.answer("Denied")
 
 
+@router.callback_query(F.data.startswith("ui:"))
+async def on_ui_button(
+    callback: CallbackQuery,
+    bot: Bot,
+    db: AsyncSession,
+    settings: Settings,
+    approval_manager: ApprovalManager,
+) -> None:
+    if callback.message is None or callback.data is None:
+        return
+    from aiogram.exceptions import TelegramBadRequest
+
+    payload = decode_ui_callback_data(callback.data)
+    label = button_label_for_callback(callback.message.reply_markup, callback.data)
+    await callback.answer(label or payload)
+    try:
+        await callback.message.edit_reply_markup(reply_markup=None)
+    except TelegramBadRequest:
+        pass
+
+    if label:
+        prompt = f"[Button pressed: {label} ({payload})]"
+    else:
+        prompt = f"[Button pressed: {payload}]"
+    await _handle_agent_turn(callback.message, bot, db, settings, approval_manager, prompt)
+
+
 @router.message(Command("remind"))
 async def cmd_remind(message: Message) -> None:
     await message.answer(
@@ -210,8 +253,7 @@ async def on_photo(
         return
     photo = message.photo[-1]
     file = await bot.get_file(photo.file_id)
-    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
-        path = Path(tmp.name)
+    path = _incoming_file_path(settings, "photo", ".jpg")
     await bot.download_file(file.file_path, destination=path)
     caption = message.caption or "What's in this image?"
     prompt = f"{caption}\n[Image saved at: {path}]"
@@ -230,8 +272,7 @@ async def on_document(
         return
     file = await bot.get_file(message.document.file_id)
     suffix = Path(message.document.file_name or "file").suffix
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        path = Path(tmp.name)
+    path = _incoming_file_path(settings, message.document.file_name, suffix)
     await bot.download_file(file.file_path, destination=path)
     caption = message.caption or f"Process this file: {message.document.file_name}"
     prompt = f"{caption}\n[File saved at: {path}]"

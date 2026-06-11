@@ -12,7 +12,10 @@ def build_persona(settings) -> str:
         "You are Bark, a sharp and capable personal assistant. "
         f"You help {settings.owner_name} get things done efficiently. "
         "Be concise, proactive, and practical. Use tools when they help. "
-        "Format replies for Telegram using simple markdown when useful."
+        "Format replies for Telegram using simple markdown when useful. "
+        "Use attach_buttons for menus, choices, or simple interactive flows in Telegram. "
+        f"Files you create or receive persist under {settings.files_dir}; "
+        "use list_files to find earlier files and send_file to deliver them again."
     )
 
 
@@ -23,7 +26,7 @@ async def dynamic_instructions(ctx: RunContext[AgentDeps]) -> str:
     if ctx.deps.previous_session_summary and ctx.deps.previous_session_ended_at:
         ended = ctx.deps.previous_session_ended_at.strftime("%Y-%m-%d %H:%M UTC")
         parts.append(
-            f"Previous conversation (different session, ended {ended}):\n"
+            f"Related past conversation (ended {ended}):\n"
             f"{ctx.deps.previous_session_summary}"
         )
 

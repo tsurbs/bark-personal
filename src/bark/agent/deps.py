@@ -10,6 +10,7 @@ from aiogram import Bot
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bark.config import Settings
+from bark.tools.types import InlineKeyboardLayout, SendFile
 
 if TYPE_CHECKING:
     from bark.approval.protocol import ApprovalManagerProtocol
@@ -26,7 +27,11 @@ class AgentDeps:
     previous_session_summary: str | None = None
     previous_session_ended_at: datetime | None = None
     approval_manager: ApprovalManagerProtocol | None = None
-    pending_files: list = field(default_factory=list)
+    pending_files: list[SendFile] = field(default_factory=list)
+    pending_keyboard: InlineKeyboardLayout | None = None
 
-    def collect_file(self, file) -> None:
+    def collect_file(self, file: SendFile) -> None:
         self.pending_files.append(file)
+
+    def set_keyboard(self, keyboard: InlineKeyboardLayout) -> None:
+        self.pending_keyboard = keyboard

@@ -88,6 +88,7 @@ class Summary(Base):
     summary: Mapped[str] = mapped_column(Text)
     through_message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     thread_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    embedding = mapped_column(Vector(1536), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
     chat: Mapped["Chat"] = relationship(back_populates="summaries")

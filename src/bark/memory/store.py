@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import tiktoken
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bark.config import Settings
@@ -99,6 +99,74 @@ async def maybe_rotate_idle_session(
 
     idle_cutoff = _utcnow() - timedelta(minutes=settings.session_idle_minutes)
     if latest.created_at >= idle_cutoff:
+        return chat
+
+    return await rotate_thread(db, settings, chat)
+
+
+async def count_messages_in_thread(db: AsyncSession, chat: Chat) -> int:
+    result = await db.execute(
+        select(func.count())
+        .select_from(Message)
+        .where(
+            Message.chat_id == chat.telegram_chat_id,
+            Message.thread_id == chat.thread_id,
+        )
+    )
+    return int(result.scalar_one())
+
+
+async def get_recent_user_messages_in_thread(
+    db: AsyncSession,
+    chat: Chat,
+    *,
+    limit: int,
+) -> list[Message]:
+    result = await db.execute(
+        select(Message)
+        .where(
+            Message.chat_id == chat.telegram_chat_id,
+            Message.thread_id == chat.thread_id,
+            Message.role == "user",
+        )
+        .order_by(Message.created_at.desc())
+        .limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+async def maybe_rotate_for_topic_shift(
+    db: AsyncSession,
+    settings: Settings,
+    chat: Chat,
+    user_text: str,
+) -> Chat:
+    if not settings.topic_shift_enabled or not user_text.strip():
+        return chat
+
+    message_count = await count_messages_in_thread(db, chat)
+    if message_count < settings.topic_shift_min_thread_messages:
+        return chat
+
+    recent_user_messages = await get_recent_user_messages_in_thread(
+        db,
+        chat,
+        limit=settings.topic_shift_recent_user_messages,
+    )
+    if not recent_user_messages:
+        return chat
+
+    from bark.memory.embeddings import embed_text, embed_texts, max_cosine_similarity
+
+    try:
+        query_embedding, _ = await embed_text(settings, user_text)
+        recent_texts = [message.content for message in recent_user_messages]
+        recent_embeddings, _ = await embed_texts(settings, recent_texts)
+    except Exception:
+        return chat
+
+    best_similarity = max_cosine_similarity(query_embedding, recent_embeddings)
+    if best_similarity >= settings.topic_shift_similarity_threshold:
         return chat
 
     return await rotate_thread(db, settings, chat)

@@ -8,9 +8,11 @@ from bark.agent.deps import AgentDeps
 from bark.agent.prompts import dynamic_instructions
 from bark.config import Settings
 from bark.db.models import Chat, Message
+from bark.memory.compaction import get_relevant_session_summary
 from bark.memory.message_search import search_past_messages
 from bark.memory.store import (
     load_messages_for_thread,
+    maybe_rotate_for_topic_shift,
     maybe_rotate_idle_session,
     save_message,
 )
@@ -134,10 +136,10 @@ async def test_previous_session_summary_in_prompt(monkeypatch):
 
     text = await dynamic_instructions(ctx)
 
-    assert "Previous conversation (different session, ended 2026-06-10 14:30 UTC)" in text
+    assert "Related past conversation (ended 2026-06-10 14:30 UTC)" in text
     assert "vacation plans" in text
     assert "Relevant memories:" in text
-    assert text.index("Previous conversation") < text.index("Relevant memories")
+    assert text.index("Related past conversation") < text.index("Relevant memories")
 
 
 @pytest.mark.asyncio
@@ -155,7 +157,11 @@ async def test_prepare_agent_turn_includes_session_summary(monkeypatch):
         AsyncMock(return_value=chat),
     )
     monkeypatch.setattr(
-        "bark.conversation.turn.get_latest_session_summary",
+        "bark.conversation.turn.maybe_rotate_for_topic_shift",
+        AsyncMock(return_value=chat),
+    )
+    monkeypatch.setattr(
+        "bark.conversation.turn.get_relevant_session_summary",
         AsyncMock(return_value=("Prior thread covered billing.", ended_at)),
     )
     monkeypatch.setattr(
@@ -321,3 +327,173 @@ async def test_recall_conversation_empty_result(monkeypatch):
     result = await recall_conversation(ctx, "missing topic")
 
     assert result == "No matching messages from earlier sessions."
+
+
+@pytest.mark.asyncio
+async def test_topic_shift_rotation_triggers(monkeypatch):
+    settings = _settings(monkeypatch)
+    chat = Chat(telegram_chat_id=1, thread_id="old-thread")
+
+    monkeypatch.setattr(
+        "bark.memory.store.count_messages_in_thread",
+        AsyncMock(return_value=6),
+    )
+    recent_msgs = [
+        Message(chat_id=1, thread_id="old-thread", role="user", content="discuss python"),
+        Message(chat_id=1, thread_id="old-thread", role="user", content="async patterns"),
+    ]
+    monkeypatch.setattr(
+        "bark.memory.store.get_recent_user_messages_in_thread",
+        AsyncMock(return_value=recent_msgs),
+    )
+    monkeypatch.setattr(
+        "bark.memory.embeddings.embed_text",
+        AsyncMock(return_value=([1.0, 0.0], 5)),
+    )
+    monkeypatch.setattr(
+        "bark.memory.embeddings.embed_texts",
+        AsyncMock(return_value=([[0.0, 1.0], [0.0, 1.0]], 10)),
+    )
+    rotated = Chat(telegram_chat_id=1, thread_id="new-thread")
+    rotate_mock = AsyncMock(return_value=rotated)
+    monkeypatch.setattr("bark.memory.store.rotate_thread", rotate_mock)
+
+    db = AsyncMock()
+    result = await maybe_rotate_for_topic_shift(db, settings, chat, "what's for dinner?")
+
+    rotate_mock.assert_awaited_once_with(db, settings, chat)
+    assert result.thread_id == "new-thread"
+
+
+@pytest.mark.asyncio
+async def test_topic_shift_rotation_skips_similar_message(monkeypatch):
+    settings = _settings(monkeypatch)
+    chat = Chat(telegram_chat_id=1, thread_id="current-thread")
+
+    monkeypatch.setattr(
+        "bark.memory.store.count_messages_in_thread",
+        AsyncMock(return_value=6),
+    )
+    recent_msgs = [
+        Message(chat_id=1, thread_id="current-thread", role="user", content="python asyncio"),
+    ]
+    monkeypatch.setattr(
+        "bark.memory.store.get_recent_user_messages_in_thread",
+        AsyncMock(return_value=recent_msgs),
+    )
+    monkeypatch.setattr(
+        "bark.memory.embeddings.embed_text",
+        AsyncMock(return_value=([1.0, 0.0], 5)),
+    )
+    monkeypatch.setattr(
+        "bark.memory.embeddings.embed_texts",
+        AsyncMock(return_value=([[1.0, 0.0]], 5)),
+    )
+    rotate_mock = AsyncMock()
+    monkeypatch.setattr("bark.memory.store.rotate_thread", rotate_mock)
+
+    db = AsyncMock()
+    result = await maybe_rotate_for_topic_shift(db, settings, chat, "more on asyncio")
+
+    rotate_mock.assert_not_awaited()
+    assert result is chat
+
+
+@pytest.mark.asyncio
+async def test_topic_shift_rotation_skips_on_embedding_failure(monkeypatch):
+    settings = _settings(monkeypatch)
+    chat = Chat(telegram_chat_id=1, thread_id="current-thread")
+
+    monkeypatch.setattr(
+        "bark.memory.store.count_messages_in_thread",
+        AsyncMock(return_value=6),
+    )
+    recent = Message(chat_id=1, thread_id="current-thread", role="user", content="hi")
+    monkeypatch.setattr(
+        "bark.memory.store.get_recent_user_messages_in_thread",
+        AsyncMock(return_value=[recent]),
+    )
+    monkeypatch.setattr(
+        "bark.memory.embeddings.embed_text",
+        AsyncMock(side_effect=RuntimeError("api down")),
+    )
+    rotate_mock = AsyncMock()
+    monkeypatch.setattr("bark.memory.store.rotate_thread", rotate_mock)
+
+    db = AsyncMock()
+    result = await maybe_rotate_for_topic_shift(db, settings, chat, "new topic")
+
+    rotate_mock.assert_not_awaited()
+    assert result is chat
+
+
+@pytest.mark.asyncio
+async def test_topic_shift_rotation_skips_short_thread(monkeypatch):
+    settings = _settings(monkeypatch)
+    chat = Chat(telegram_chat_id=1, thread_id="current-thread")
+
+    monkeypatch.setattr(
+        "bark.memory.store.count_messages_in_thread",
+        AsyncMock(return_value=2),
+    )
+    rotate_mock = AsyncMock()
+    monkeypatch.setattr("bark.memory.store.rotate_thread", rotate_mock)
+
+    db = AsyncMock()
+    result = await maybe_rotate_for_topic_shift(db, settings, chat, "unrelated")
+
+    rotate_mock.assert_not_awaited()
+    assert result is chat
+
+
+@pytest.mark.asyncio
+async def test_get_relevant_session_summary_falls_back_to_latest(monkeypatch):
+    settings = _settings(monkeypatch)
+    ended_at = datetime(2026, 6, 9, 12, 0)
+    latest_mock = AsyncMock(return_value=("Latest summary.", ended_at))
+    monkeypatch.setattr(
+        "bark.memory.compaction.get_latest_session_summary",
+        latest_mock,
+    )
+    monkeypatch.setattr(
+        "bark.memory.embeddings.embed_text",
+        AsyncMock(side_effect=RuntimeError("api down")),
+    )
+
+    db = AsyncMock()
+    result = await get_relevant_session_summary(db, settings, 42, "hello")
+
+    latest_mock.assert_awaited_once_with(db, 42)
+    assert result == ("Latest summary.", ended_at)
+
+
+@pytest.mark.asyncio
+async def test_get_relevant_session_summary_uses_vector_match(monkeypatch):
+    from bark.db.models import Summary
+
+    settings = _settings(monkeypatch)
+    matched = Summary(
+        chat_id=42,
+        summary="Earlier we discussed redis caching.",
+        thread_id="thread-old",
+        created_at=datetime(2026, 6, 8, 10, 0),
+    )
+    monkeypatch.setattr(
+        "bark.memory.embeddings.embed_text",
+        AsyncMock(return_value=([0.1, 0.9], 4)),
+    )
+    latest_mock = AsyncMock()
+    monkeypatch.setattr(
+        "bark.memory.compaction.get_latest_session_summary",
+        latest_mock,
+    )
+
+    db = AsyncMock()
+    db.execute = AsyncMock(
+        return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=matched))
+    )
+
+    result = await get_relevant_session_summary(db, settings, 42, "redis performance")
+
+    assert result == ("Earlier we discussed redis caching.", matched.created_at)
+    latest_mock.assert_not_awaited()

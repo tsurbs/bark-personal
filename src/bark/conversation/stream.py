@@ -19,7 +19,7 @@ from bark.agent.deps import AgentDeps
 from bark.conversation.constants import TOOL_STATUS
 from bark.conversation.timing import TurnTimer
 from bark.conversation.tokens import TurnTokenTracker, record_llm_run_usage
-from bark.tools.types import SendFile
+from bark.tools.types import InlineKeyboardLayout, SendFile
 
 OnStatus = Callable[[str], Awaitable[None]]
 OnText = Callable[[str], Awaitable[None]]
@@ -37,7 +37,7 @@ async def stream_agent_turn(
     timer: TurnTimer | None = None,
     token_tracker: TurnTokenTracker | None = None,
     model_name: str = "",
-) -> tuple[str, list[SendFile]]:
+) -> tuple[str, list[SendFile], InlineKeyboardLayout | None]:
     """Run the agent with streaming events and optional surface callbacks.
 
     When ``timer`` is given, the run is split into disjoint segments: time
@@ -104,5 +104,6 @@ async def stream_agent_turn(
     _tick()
 
     pending_files: list[SendFile] = list(deps.pending_files)
+    pending_keyboard = deps.pending_keyboard
     final_text = accumulated.strip() or "Done."
-    return final_text, pending_files
+    return final_text, pending_files, pending_keyboard

@@ -16,6 +16,7 @@ TOOL_STATUS: dict[str, str] = {
     "run_bash": "🖥 Running command…",
     "run_python": "🐍 Running script…",
     "generate_image": "🎨 Generating image…",
+    "attach_buttons": "🔘 Building buttons…",
     "send_gmail": "📧 Preparing email…",
     "create_github_issue": "📝 Creating issue…",
     "create_github_pull_request": "🔀 Creating PR…",
