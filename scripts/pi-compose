@@ -1,0 +1,19 @@
+#!/bin/sh
+# Run docker compose with Pi production overlays.
+set -e
+
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+export BARK_COMPOSE_PROFILE="${BARK_COMPOSE_PROFILE:-pi}"
+. "$ROOT/scripts/compose-env.sh"
+
+case "$BARK_COMPOSE_PROFILE" in
+  pi|pi-4gb) ;;
+  *)
+    echo "pi-compose uses BARK_COMPOSE_PROFILE=pi or pi-4gb (got: $BARK_COMPOSE_PROFILE)" >&2
+    exit 1
+    ;;
+esac
+
+cd "$ROOT"
+# shellcheck disable=SC2046
+exec docker compose $(compose_files) "$@"

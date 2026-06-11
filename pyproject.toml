@@ -1,0 +1,59 @@
+[project]
+name = "bark"
+version = "0.1.0"
+description = "Bark — personal AI assistant on Telegram"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "pydantic-ai>=0.2.0",
+    "aiogram>=3.17.0",
+    "apscheduler>=3.11.0",
+    "sqlalchemy[asyncio]>=2.0.47",
+    "asyncpg>=0.30.0",
+    "pgvector>=0.4.2",
+    "alembic>=1.15.0",
+    "pydantic-settings>=2.13.0",
+    "httpx>=0.28.0",
+    "logfire>=3.14.0",
+    "openai>=2.24.0",
+    "tavily-python>=0.7.22",
+    "firecrawl-py>=4.18.0",
+    "notion-client>=3.0.0",
+    "pygithub>=2.8.1",
+    "google-api-python-client>=2.191.0",
+    "google-auth-oauthlib>=1.3.0",
+    "google-auth-httplib2>=0.3.0",
+    "boto3>=1.42.0",
+    "tiktoken>=0.9.0",
+    "croniter>=6.0.0",
+    "typer>=0.15.0",
+    "rich>=13.9.0",
+]
+
+[project.scripts]
+bark-cli = "bark.cli.app:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.0",
+    "pytest-asyncio>=1.3.0",
+    "ruff>=0.11.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bark"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

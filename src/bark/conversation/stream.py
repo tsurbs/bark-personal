@@ -1,0 +1,108 @@
+"""Shared agent streaming loop for Telegram and CLI."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Awaitable, Callable
+
+from pydantic_ai import Agent, AgentRunResultEvent
+from pydantic_ai.messages import (
+    FunctionToolCallEvent,
+    FunctionToolResultEvent,
+    PartDeltaEvent,
+    PartStartEvent,
+    TextPartDelta,
+)
+from pydantic_ai.usage import UsageLimits
+
+from bark.agent.deps import AgentDeps
+from bark.conversation.constants import TOOL_STATUS
+from bark.conversation.timing import TurnTimer
+from bark.conversation.tokens import TurnTokenTracker, record_llm_run_usage
+from bark.tools.types import SendFile
+
+OnStatus = Callable[[str], Awaitable[None]]
+OnText = Callable[[str], Awaitable[None]]
+
+
+async def stream_agent_turn(
+    agent: Agent[AgentDeps, str],
+    deps: AgentDeps,
+    user_prompt: str,
+    *,
+    message_history: list | None = None,
+    usage_limits: UsageLimits | None = None,
+    on_status: OnStatus | None = None,
+    on_text: OnText | None = None,
+    timer: TurnTimer | None = None,
+    token_tracker: TurnTokenTracker | None = None,
+    model_name: str = "",
+) -> tuple[str, list[SendFile]]:
+    """Run the agent with streaming events and optional surface callbacks.
+
+    When ``timer`` is given, the run is split into disjoint segments: time
+    spent waiting on/streaming from the model ("agent: llm") and time spent
+    executing each tool ("agent: tool <name>").
+    """
+    accumulated = ""
+
+    async def _emit_status(tool_name: str) -> None:
+        if on_status is None:
+            return
+        status = TOOL_STATUS.get(tool_name, f"⚙️ {tool_name}…")
+        await on_status(status)
+
+    async def _emit_text(text: str) -> None:
+        if on_text is None:
+            return
+        await on_text(text)
+
+    phase = "agent: llm"
+    last_tick = time.perf_counter()
+
+    def _tick(next_phase: str | None = None) -> None:
+        """Attribute wall time since the last event to the current phase."""
+        nonlocal phase, last_tick
+        if timer is None:
+            return
+        now = time.perf_counter()
+        timer.record(phase, now - last_tick)
+        last_tick = now
+        if next_phase is not None:
+            phase = next_phase
+
+    async with agent.run_stream_events(
+        user_prompt,
+        deps=deps,
+        message_history=message_history or [],
+        usage_limits=usage_limits or UsageLimits(request_limit=25),
+    ) as stream:
+        async for event in stream:
+            if isinstance(event, FunctionToolCallEvent):
+                _tick(f"agent: tool {event.part.tool_name}")
+            elif isinstance(event, FunctionToolResultEvent):
+                _tick("agent: llm")
+            elif isinstance(event, PartStartEvent):
+                _tick()
+                tool_name = getattr(event.part, "tool_name", None)
+                if tool_name:
+                    await _emit_status(tool_name)
+            elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
+                _tick()
+                accumulated += event.delta.content_delta
+                await _emit_text(accumulated)
+            elif isinstance(event, AgentRunResultEvent):
+                _tick()
+                if token_tracker is not None:
+                    record_llm_run_usage(
+                        token_tracker,
+                        event.result,
+                        default_model=model_name,
+                    )
+                if event.result.output and not accumulated.strip():
+                    accumulated = str(event.result.output)
+    _tick()
+
+    pending_files: list[SendFile] = list(deps.pending_files)
+    final_text = accumulated.strip() or "Done."
+    return final_text, pending_files

@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: bark
+      POSTGRES_PASSWORD: bark
+      POSTGRES_DB: bark
+    volumes:
+      - bark_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bark -d bark"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  bark:
+    image: ${BARK_IMAGE:-bark-local:latest}
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://bark:bark@postgres:5432/bark
+      WORKSPACE_DIR: /app/workspace
+    volumes:
+      - bark_workspace:/app/workspace
+    restart: unless-stopped
+
+volumes:
+  bark_pgdata:
+  bark_workspace:

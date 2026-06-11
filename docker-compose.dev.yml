@@ -1,0 +1,5 @@
+# Local development: expose Postgres on localhost for `uv run python -m bark`.
+services:
+  postgres:
+    ports:
+      - "5432:5432"

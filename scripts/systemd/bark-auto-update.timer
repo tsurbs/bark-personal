@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Bark auto-update from GHCR
+Documentation=file:///opt/bark/docs/HOSTING-PI.md
+
+[Timer]
+# 04:00 UTC daily; staggered up to 30 minutes to avoid thundering herd.
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

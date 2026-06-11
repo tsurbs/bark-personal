@@ -1,0 +1,15 @@
+[Unit]
+Description=Bark auto-update from GHCR
+Documentation=file:///opt/bark/docs/HOSTING-PI.md
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# Match the user that owns /opt/bark and is in the docker group.
+User=bark
+Group=bark
+WorkingDirectory=/opt/bark
+EnvironmentFile=-/opt/bark/.env
+ExecStart=/opt/bark/scripts/pi-auto-update.sh

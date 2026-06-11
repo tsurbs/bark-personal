@@ -1,0 +1,34 @@
+# Raspberry Pi overlay — low-memory Postgres tuning and container limits.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.pi.yml up -d --build
+# Or:    ./scripts/pi-compose up -d --build
+#
+# Tuned for Pi 4B with 2 GB RAM. See docs/HOSTING-PI.md for 4 GB adjustments.
+
+services:
+  postgres:
+    mem_limit: 384m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=96MB
+      - -c
+      - effective_cache_size=192MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=20
+      - -c
+      - wal_buffers=4MB
+      - -c
+      - random_page_cost=1.1
+    healthcheck:
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  bark:
+    mem_limit: 512m
+    # First `docker compose build` on a Pi 4 can take 15–30 minutes.

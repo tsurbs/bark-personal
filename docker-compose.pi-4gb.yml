@@ -1,0 +1,25 @@
+# Optional overlay for Pi 4B with 4 GB RAM (use on top of docker-compose.pi.yml).
+# Usage: docker compose -f docker-compose.yml -f docker-compose.pi.yml -f docker-compose.pi-4gb.yml up -d --build
+
+services:
+  postgres:
+    mem_limit: 512m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=30
+      - -c
+      - wal_buffers=8MB
+      - -c
+      - random_page_cost=1.1
+
+  bark:
+    mem_limit: 768m

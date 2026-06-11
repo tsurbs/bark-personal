@@ -1,0 +1,120 @@
+"""Application configuration — all env vars live here."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Telegram
+    telegram_bot_token: str = Field(alias="TELEGRAM_BOT_TOKEN")
+    owner_telegram_id: int = Field(alias="OWNER_TELEGRAM_ID")
+    allowed_telegram_ids: Annotated[list[int], NoDecode] = Field(
+        default_factory=list,
+        alias="ALLOWED_TELEGRAM_IDS",
+    )
+    owner_name: str = Field(default="Owner", alias="OWNER_NAME")
+
+    # LLM (OpenRouter)
+    openrouter_api_key: str = Field(alias="OPENROUTER_API_KEY")
+    openrouter_base_url: str = Field(
+        default="https://openrouter.ai/api/v1",
+        alias="OPENROUTER_BASE_URL",
+    )
+    primary_model: str = Field(
+        default="anthropic/claude-sonnet-4",
+        alias="PRIMARY_MODEL",
+    )
+    fast_model: str = Field(
+        default="google/gemini-2.5-flash",
+        alias="FAST_MODEL",
+    )
+    stt_model: str = Field(
+        default="openai/whisper-1",
+        alias="STT_MODEL",
+    )
+    image_model: str = Field(
+        default="google/gemini-2.5-flash-image",
+        alias="IMAGE_MODEL",
+    )
+
+    # Database
+    database_url: str = Field(alias="DATABASE_URL")
+
+    # Memory
+    history_token_budget: int = Field(default=24_000, alias="HISTORY_TOKEN_BUDGET")
+    memory_top_k: int = Field(default=5, alias="MEMORY_TOP_K")
+    conversation_recall_limit: int = Field(default=8, alias="CONVERSATION_RECALL_LIMIT")
+    session_idle_minutes: int = Field(default=120, alias="SESSION_IDLE_MINUTES")
+
+    # Optional integrations
+    tavily_api_key: str | None = Field(default=None, alias="TAVILY_API_KEY")
+    firecrawl_api_key: str | None = Field(default=None, alias="FIRECRAWL_API_KEY")
+    notion_api_key: str | None = Field(default=None, alias="NOTION_API_KEY")
+    github_token: str | None = Field(default=None, alias="GITHUB_TOKEN")
+    google_credentials_path: str | None = Field(
+        default=None,
+        alias="GOOGLE_CREDENTIALS_PATH",
+    )
+
+    # S3 (optional artifact storage)
+    s3_endpoint_url: str | None = Field(default=None, alias="S3_ENDPOINT_URL")
+    s3_access_key_id: str | None = Field(default=None, alias="S3_ACCESS_KEY_ID")
+    s3_secret_access_key: str | None = Field(default=None, alias="S3_SECRET_ACCESS_KEY")
+    s3_bucket_name: str | None = Field(default=None, alias="S3_BUCKET_NAME")
+    s3_public_url_base: str | None = Field(default=None, alias="S3_PUBLIC_URL_BASE")
+
+    # Shell sandbox
+    workspace_dir: Path = Field(default=Path("workspace"), alias="WORKSPACE_DIR")
+
+    # Scheduler
+    digest_cron: str | None = Field(default=None, alias="DIGEST_CRON")
+
+    # MCP servers (JSON file path)
+    mcp_config_path: Path | None = Field(default=None, alias="MCP_CONFIG_PATH")
+
+    # Observability
+    logfire_token: str | None = Field(default=None, alias="LOGFIRE_TOKEN")
+    debug_timing: bool = Field(default=True, alias="BARK_DEBUG")
+
+    @field_validator("mcp_config_path", mode="before")
+    @classmethod
+    def empty_mcp_path_to_none(cls, value: object) -> Path | None:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("allowed_telegram_ids", mode="before")
+    @classmethod
+    def parse_allowed_ids(cls, value: object) -> list[int]:
+        if value is None or value == "":
+            return []
+        if isinstance(value, list):
+            return [int(v) for v in value]
+        if isinstance(value, int):
+            return [value]
+        return [int(part.strip()) for part in str(value).split(",") if part.strip()]
+
+    @property
+    def all_allowed_telegram_ids(self) -> set[int]:
+        ids = {self.owner_telegram_id, *self.allowed_telegram_ids}
+        return ids
+
+    def is_user_allowed(self, telegram_user_id: int) -> bool:
+        return telegram_user_id in self.all_allowed_telegram_ids
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
