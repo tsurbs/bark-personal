@@ -10,8 +10,9 @@ from pydantic_ai import Agent
 from pydantic_ai.usage import UsageLimits
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bark.agent.core import USAGE_LIMITS, create_agent
+from bark.agent.core import create_agent
 from bark.agent.deps import AgentDeps
+from bark.agent.limits import usage_limits_for_settings
 from bark.approval.protocol import ApprovalManagerProtocol
 from bark.config import Settings
 from bark.conversation.stream import stream_agent_turn
@@ -122,7 +123,7 @@ async def handle_agent_turn(
         deps,
         user_text,
         message_history=history,
-        usage_limits=usage_limits or USAGE_LIMITS,
+        usage_limits=usage_limits or usage_limits_for_settings(settings),
         on_status=on_status,
         on_text=on_text,
         timer=timer,

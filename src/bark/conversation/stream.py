@@ -6,6 +6,7 @@ import time
 from collections.abc import Awaitable, Callable
 
 from pydantic_ai import Agent, AgentRunResultEvent
+from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     FunctionToolCallEvent,
     FunctionToolResultEvent,
@@ -16,6 +17,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.usage import UsageLimits
 
 from bark.agent.deps import AgentDeps
+from bark.agent.limits import usage_limit_reply, usage_limits_for_settings
 from bark.conversation.constants import TOOL_STATUS
 from bark.conversation.timing import TurnTimer
 from bark.conversation.tokens import TurnTokenTracker, record_llm_run_usage
@@ -71,36 +73,42 @@ async def stream_agent_turn(
         if next_phase is not None:
             phase = next_phase
 
-    async with agent.run_stream_events(
-        user_prompt,
-        deps=deps,
-        message_history=message_history or [],
-        usage_limits=usage_limits or UsageLimits(request_limit=25),
-    ) as stream:
-        async for event in stream:
-            if isinstance(event, FunctionToolCallEvent):
-                _tick(f"agent: tool {event.part.tool_name}")
-            elif isinstance(event, FunctionToolResultEvent):
-                _tick("agent: llm")
-            elif isinstance(event, PartStartEvent):
-                _tick()
-                tool_name = getattr(event.part, "tool_name", None)
-                if tool_name:
-                    await _emit_status(tool_name)
-            elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
-                _tick()
-                accumulated += event.delta.content_delta
-                await _emit_text(accumulated)
-            elif isinstance(event, AgentRunResultEvent):
-                _tick()
-                if token_tracker is not None:
-                    record_llm_run_usage(
-                        token_tracker,
-                        event.result,
-                        default_model=model_name,
-                    )
-                if event.result.output and not accumulated.strip():
-                    accumulated = str(event.result.output)
+    limits = usage_limits or usage_limits_for_settings(deps.settings)
+
+    try:
+        async with agent.run_stream_events(
+            user_prompt,
+            deps=deps,
+            message_history=message_history or [],
+            usage_limits=limits,
+        ) as stream:
+            async for event in stream:
+                if isinstance(event, FunctionToolCallEvent):
+                    _tick(f"agent: tool {event.part.tool_name}")
+                elif isinstance(event, FunctionToolResultEvent):
+                    _tick("agent: llm")
+                elif isinstance(event, PartStartEvent):
+                    _tick()
+                    tool_name = getattr(event.part, "tool_name", None)
+                    if tool_name:
+                        await _emit_status(tool_name)
+                elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
+                    _tick()
+                    accumulated += event.delta.content_delta
+                    await _emit_text(accumulated)
+                elif isinstance(event, AgentRunResultEvent):
+                    _tick()
+                    if token_tracker is not None:
+                        record_llm_run_usage(
+                            token_tracker,
+                            event.result,
+                            default_model=model_name,
+                        )
+                    if event.result.output and not accumulated.strip():
+                        accumulated = str(event.result.output)
+    except UsageLimitExceeded as exc:
+        accumulated = usage_limit_reply(exc, accumulated)
+        await _emit_text(accumulated)
     _tick()
 
     pending_files: list[SendFile] = list(deps.pending_files)

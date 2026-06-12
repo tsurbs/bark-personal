@@ -10,24 +10,22 @@ from datetime import UTC, datetime
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
-from pydantic_ai.usage import UsageLimits
 
 from bark.agent.deps import AgentDeps
 from bark.agent.prompts import dynamic_instructions
 from bark.config import Settings, get_settings
+from bark.skills import tools as skill_tools
 from bark.tools import files as file_tools
 from bark.tools import github_tools, google_tools, memory_tools, notion_tools
 from bark.tools import images as image_tools
 from bark.tools import reminders as reminder_tools
 from bark.tools import shell as shell_tools
+from bark.tools import subagents as subagent_tools
 from bark.tools import threads as thread_tools
 from bark.tools import ui as ui_tools
 from bark.tools import web as web_tools
 
 logger = logging.getLogger(__name__)
-
-USAGE_LIMITS = UsageLimits(request_limit=25)
-
 
 def _configure_logfire(settings: Settings) -> None:
     if not settings.logfire_token:
@@ -69,6 +67,7 @@ def create_agent(
 
     agent.tool(web_tools.web_search)
     agent.tool(web_tools.firecrawl_fetch)
+    agent.tool(subagent_tools.delegate_research)
     agent.tool(memory_tools.remember)
     agent.tool(memory_tools.recall)
     agent.tool(memory_tools.recall_conversation)
@@ -89,6 +88,9 @@ def create_agent(
     agent.tool(file_tools.upload_to_s3)
     agent.tool(shell_tools.run_bash)
     agent.tool(shell_tools.run_python)
+    agent.tool(skill_tools.list_skills)
+    agent.tool(skill_tools.read_skill)
+    agent.tool(skill_tools.create_skill)
     agent.tool(google_tools.read_gmail_messages)
     agent.tool(google_tools.draft_gmail)
     agent.tool(google_tools.send_gmail)

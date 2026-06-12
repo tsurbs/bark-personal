@@ -1,4 +1,4 @@
-"""Sandboxed shell execution — always requires approval."""
+"""Shell execution in the workspace directory."""
 
 import asyncio
 from pathlib import Path
@@ -8,23 +8,8 @@ from pydantic_ai import RunContext
 from bark.agent.deps import AgentDeps
 
 
-async def _require_approval(ctx: RunContext[AgentDeps], description: str) -> bool:
-    manager = ctx.deps.approval_manager
-    chat_id = ctx.deps.chat_id
-    if manager is None or chat_id is None:
-        return False
-    return await manager.request_approval(chat_id, description)
-
-
 async def run_bash(ctx: RunContext[AgentDeps], command: str) -> str:
-    """Execute a bash command in the workspace directory. Requires approval."""
-    approved = await _require_approval(
-        ctx,
-        f"Run bash command:\n<code>{command}</code>",
-    )
-    if not approved:
-        return "Command denied or approval timed out."
-
+    """Execute a bash command in the workspace directory."""
     workspace = Path(ctx.deps.settings.workspace_dir)
     workspace.mkdir(parents=True, exist_ok=True)
 
@@ -47,14 +32,10 @@ async def run_bash(ctx: RunContext[AgentDeps], command: str) -> str:
 
 
 async def run_python(ctx: RunContext[AgentDeps], script: str) -> str:
-    """Execute a Python script in the workspace directory. Requires approval."""
-    approved = await _require_approval(
-        ctx,
-        f"Run Python script ({len(script)} chars):\n<pre>{script[:500]}</pre>",
-    )
-    if not approved:
-        return "Script denied or approval timed out."
+    """Execute a Python script in the workspace directory.
 
+    The project venv is on PATH, so installed packages (e.g. fpdf2) are available.
+    """
     workspace = Path(ctx.deps.settings.workspace_dir)
     workspace.mkdir(parents=True, exist_ok=True)
     script_path = workspace / "_tmp_script.py"

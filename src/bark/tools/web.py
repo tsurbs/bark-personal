@@ -7,7 +7,13 @@ from bark.agent.deps import AgentDeps
 
 
 async def web_search(ctx: RunContext[AgentDeps], query: str) -> str:
-    """Search the web using Tavily."""
+    """Search the web using Tavily.
+
+    Use for quick fact-finding and source discovery. For industry trends reports and
+    other multi-angle research, prefer delegate_research for parallel deep dives, then
+    use web_search to fill gaps or verify specific claims. Pair with firecrawl_fetch
+    when you need full page text from a result URL.
+    """
     settings = ctx.deps.settings
     if not settings.tavily_api_key:
         return "Tavily API key is not configured."

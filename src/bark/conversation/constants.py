@@ -20,4 +20,7 @@ TOOL_STATUS: dict[str, str] = {
     "send_gmail": "📧 Preparing email…",
     "create_github_issue": "📝 Creating issue…",
     "create_github_pull_request": "🔀 Creating PR…",
+    "list_skills": "📚 Listing skills…",
+    "read_skill": "📖 Loading skill…",
+    "create_skill": "✍️ Saving skill…",
 }

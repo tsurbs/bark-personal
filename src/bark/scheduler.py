@@ -8,10 +8,12 @@ from datetime import datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from croniter import croniter
+from pydantic_ai.exceptions import UsageLimitExceeded
 from sqlalchemy import select
 
-from bark.agent.core import USAGE_LIMITS, create_agent
+from bark.agent.core import create_agent
 from bark.agent.deps import AgentDeps
+from bark.agent.limits import usage_limit_reply, usage_limits_for_settings
 from bark.config import Settings
 from bark.db.models import Reminder
 from bark.db.session import AsyncSessionLocal
@@ -99,12 +101,17 @@ async def _run_digest() -> None:
         return
     agent = create_agent(_settings)
     deps = AgentDeps(db=None, settings=_settings, chat_id=_settings.owner_telegram_id)
-    result = await agent.run(
-        "Summarize today's calendar and any important unread email themes. Be brief.",
-        deps=deps,
-        usage_limits=USAGE_LIMITS,
-    )
-    await _send_message(_settings.owner_telegram_id, f"☀️ Morning digest\n\n{result.output}")
+    prompt = "Summarize today's calendar and any important unread email themes. Be brief."
+    try:
+        result = await agent.run(
+            prompt,
+            deps=deps,
+            usage_limits=usage_limits_for_settings(_settings),
+        )
+        body = result.output
+    except UsageLimitExceeded as exc:
+        body = usage_limit_reply(exc, "")
+    await _send_message(_settings.owner_telegram_id, f"☀️ Morning digest\n\n{body}")
 
 
 def start_scheduler(send_message: MessageSender, settings: Settings) -> AsyncIOScheduler:

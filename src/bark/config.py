@@ -47,6 +47,17 @@ class Settings(BaseSettings):
         default="google/gemini-2.5-flash-image",
         alias="IMAGE_MODEL",
     )
+    # Research subagents (Cursor Composer-style models are Cursor-only;
+    # point this at any fast agentic OpenRouter model instead)
+    subagent_model: str = Field(
+        default="google/gemini-2.5-flash",
+        alias="SUBAGENT_MODEL",
+    )
+    subagent_request_limit: int = Field(default=12, alias="SUBAGENT_REQUEST_LIMIT")
+    subagent_max_parallel: int = Field(default=4, alias="SUBAGENT_MAX_PARALLEL")
+    subagent_max_briefs: int = Field(default=6, alias="SUBAGENT_MAX_BRIEFS")
+    # Main agent LLM round-trips per user message (None = unlimited)
+    agent_request_limit: int | None = Field(default=None, alias="AGENT_REQUEST_LIMIT")
 
     # Database
     database_url: str = Field(alias="DATABASE_URL")
@@ -112,6 +123,15 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("agent_request_limit", mode="before")
+    @classmethod
+    def parse_agent_request_limit(cls, value: object) -> int | None:
+        if value is None or value == "":
+            return None
+        if isinstance(value, str) and value.strip().lower() in {"none", "unlimited", "0"}:
+            return None
+        return int(value)
 
     @field_validator("allowed_telegram_ids", mode="before")
     @classmethod
