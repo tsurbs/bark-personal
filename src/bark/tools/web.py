@@ -35,7 +35,10 @@ async def web_search(ctx: RunContext[AgentDeps], query: str) -> str:
 
 
 async def firecrawl_fetch(ctx: RunContext[AgentDeps], url: str) -> str:
-    """Scrape and extract text content from a URL using Firecrawl."""
+    """Scrape and extract text content from a URL using Firecrawl.
+
+    For images on the page, use firecrawl_page_images instead.
+    """
     settings = ctx.deps.settings
     if not settings.firecrawl_api_key:
         return "Firecrawl API key is not configured."

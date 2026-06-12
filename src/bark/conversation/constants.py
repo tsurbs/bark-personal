@@ -10,6 +10,9 @@ MODEL_PRESETS: list[tuple[str, str]] = [
 TOOL_STATUS: dict[str, str] = {
     "web_search": "🔍 Searching the web…",
     "firecrawl_fetch": "🕸 Fetching page…",
+    "search_images": "🖼 Searching for a photo…",
+    "fetch_image": "🖼 Downloading image…",
+    "firecrawl_page_images": "🖼 Listing page images…",
     "remember": "💾 Saving to memory…",
     "recall": "🧠 Recalling memories…",
     "recall_conversation": "💬 Searching past conversations…",

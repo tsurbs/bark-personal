@@ -138,6 +138,7 @@ async def generate_image(
 ) -> SendFile:
     """Generate or edit an image from a text prompt.
 
+    For real photos from the web, prefer search_images or fetch_image instead.
     Use input_images for image-to-image workflows: editing, style transfer, or
     combining multiple reference images. Each entry may be a local file path or
     an http(s) URL. When the user sends a photo, pass the saved path from their

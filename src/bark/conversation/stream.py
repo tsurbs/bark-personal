@@ -12,6 +12,7 @@ from pydantic_ai.messages import (
     FunctionToolResultEvent,
     PartDeltaEvent,
     PartStartEvent,
+    TextPart,
     TextPartDelta,
 )
 from pydantic_ai.usage import UsageLimits
@@ -25,6 +26,12 @@ from bark.tools.types import InlineKeyboardLayout, SendFile
 
 OnStatus = Callable[[str], Awaitable[None]]
 OnText = Callable[[str], Awaitable[None]]
+
+# When a new TextPart starts after a tool, pydantic-ai separates segments (see
+# AgentStream._stream_text_deltas_ungrouped); mirror that for display/history.
+_TEXT_AFTER_TOOL_KINDS = frozenset(
+    {"tool-call", "builtin-tool-call", "builtin-tool-return"}
+)
 
 
 async def stream_agent_turn(
@@ -92,6 +99,11 @@ async def stream_agent_turn(
                     tool_name = getattr(event.part, "tool_name", None)
                     if tool_name:
                         await _emit_status(tool_name)
+                    elif isinstance(event.part, TextPart) and event.part.content:
+                        if accumulated and event.previous_part_kind in _TEXT_AFTER_TOOL_KINDS:
+                            accumulated += "\n\n"
+                        accumulated += event.part.content
+                        await _emit_text(accumulated)
                 elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
                     _tick()
                     accumulated += event.delta.content_delta

@@ -24,6 +24,7 @@ from bark.tools import subagents as subagent_tools
 from bark.tools import threads as thread_tools
 from bark.tools import ui as ui_tools
 from bark.tools import web as web_tools
+from bark.tools import web_images as web_image_tools
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,9 @@ def create_agent(
 
     agent.tool(web_tools.web_search)
     agent.tool(web_tools.firecrawl_fetch)
+    agent.tool(web_image_tools.search_images)
+    agent.tool(web_image_tools.fetch_image)
+    agent.tool(web_image_tools.firecrawl_page_images)
     agent.tool(subagent_tools.delegate_research)
     agent.tool(memory_tools.remember)
     agent.tool(memory_tools.recall)
