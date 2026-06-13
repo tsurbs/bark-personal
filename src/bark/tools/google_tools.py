@@ -4,25 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
 
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from pydantic_ai import RunContext
 
 from bark.agent.deps import AgentDeps
-
-
-def _credentials(settings) -> Credentials | None:
-    path = settings.google_credentials_path
-    if not path or not Path(path).exists():
-        return None
-    data = json.loads(Path(path).read_text())
-    return Credentials.from_authorized_user_info(data)
+from bark.google_auth import load_credentials
 
 
 def _service(settings, api: str, version: str):
-    creds = _credentials(settings)
+    creds = load_credentials(settings)
     if creds is None:
         return None
     return build(api, version, credentials=creds, cache_discovery=False)
@@ -160,6 +151,46 @@ async def create_calendar_event(
         return f"Event created: {link}"
     except Exception as exc:
         return f"Calendar event failed: {exc}"
+
+
+async def list_calendar_events(
+    ctx: RunContext[AgentDeps],
+    time_min: str,
+    time_max: str,
+    max_results: int = 10,
+) -> str:
+    """List Google Calendar events in a time range (ISO 8601 datetimes)."""
+    service = _service(ctx.deps.settings, "calendar", "v3")
+    if service is None:
+        return "Google credentials are not configured."
+
+    def _list():
+        result = (
+            service.events()
+            .list(
+                calendarId="primary",
+                timeMin=time_min,
+                timeMax=time_max,
+                maxResults=max_results,
+                singleEvents=True,
+                orderBy="startTime",
+            )
+            .execute()
+        )
+        return result.get("items", [])
+
+    try:
+        events = await asyncio.to_thread(_list)
+        if not events:
+            return "No events in that range."
+        lines = []
+        for event in events:
+            start = event.get("start", {})
+            when = start.get("dateTime") or start.get("date", "?")
+            lines.append(f"- {when} | {event.get('summary', '(no title)')}")
+        return "\n".join(lines)
+    except Exception as exc:
+        return f"Calendar list failed: {exc}"
 
 
 async def find_calendar_freebusy(

@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 .env
 .env-barkpack
+google-credentials.json
+google-client-secrets.json
+credentials.json
 workspace/
 backups/
 *.egg-info/

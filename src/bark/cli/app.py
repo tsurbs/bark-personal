@@ -26,6 +26,11 @@ from bark.config import Settings, get_settings
 from bark.conversation.constants import MODEL_PRESETS
 from bark.db.models import Chat
 from bark.db.session import AsyncSessionLocal
+from bark.google_auth import (
+    credentials_configured,
+    export_env_credentials_to_file,
+    run_oauth_flow,
+)
 from bark.memory.store import get_or_create_chat, start_new_thread
 
 app = typer.Typer(
@@ -198,6 +203,80 @@ def model(
             console.print("Set with: [dim]bark-cli model <model-id>[/dim]")
 
     _run(_model())
+
+
+@app.command("google-auth")
+def google_auth(
+    client_secrets: Annotated[
+        Path | None,
+        typer.Option(
+            "--client-secrets",
+            help="OAuth client JSON from Google Cloud Console",
+        ),
+    ] = None,
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", help="Where to write authorized credentials"),
+    ] = Path("google-credentials.json"),
+    from_env: Annotated[
+        bool,
+        typer.Option(
+            "--from-env",
+            help="Build credentials file from GOOGLE_CLIENT_* env vars",
+        ),
+    ] = False,
+) -> None:
+    """Authorize Google Workspace access (Gmail, Calendar, Drive, Docs, Sheets)."""
+    settings = get_settings()
+
+    if from_env:
+        try:
+            export_env_credentials_to_file(settings, output.expanduser().resolve())
+        except ValueError as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(1) from exc
+        console.print(f"[green]Wrote credentials to[/green] {output}")
+        console.print(f"Set [cyan]GOOGLE_CREDENTIALS_PATH={output.resolve()}[/cyan] in .env")
+        return
+
+    secrets_path = client_secrets or (
+        Path(settings.google_client_secrets_path) if settings.google_client_secrets_path else None
+    )
+    if secrets_path is None or not secrets_path.expanduser().exists():
+        console.print(
+            "[red]OAuth client secrets not found.[/red]\n"
+            "Download a Desktop OAuth client JSON from Google Cloud Console, then either:\n"
+            "  bark-cli google-auth --client-secrets /path/to/client_secret.json\n"
+            "or set GOOGLE_CLIENT_SECRETS_PATH in .env\n\n"
+            "See docs/GOOGLE.md for the full setup guide."
+        )
+        raise typer.Exit(1)
+
+    resolved_output = output.expanduser().resolve()
+    console.print(
+        "Opening a browser for Google sign-in. "
+        "Approve access for Gmail, Calendar, Drive, Docs, and Sheets."
+    )
+    run_oauth_flow(secrets_path.expanduser().resolve(), resolved_output)
+    console.print(f"[green]Authorized. Wrote credentials to[/green] {resolved_output}")
+    console.print(f"Set [cyan]GOOGLE_CREDENTIALS_PATH={resolved_output}[/cyan] in .env")
+
+
+@app.command("google-status")
+def google_status() -> None:
+    """Check whether Google Workspace credentials are configured."""
+    settings = get_settings()
+    if credentials_configured(settings):
+        console.print("[green]Google credentials are configured.[/green]")
+        if settings.google_credentials_path:
+            console.print(f"  File: {settings.google_credentials_path}")
+        else:
+            console.print("  Source: GOOGLE_CLIENT_ID / SECRET / REFRESH_TOKEN env vars")
+    else:
+        console.print(
+            "[yellow]Google credentials are not configured.[/yellow]\n"
+            "Run [cyan]bark-cli google-auth[/cyan] or see docs/GOOGLE.md."
+        )
 
 
 async def _handle_slash(session: CliSession, line: str) -> bool:

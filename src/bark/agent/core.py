@@ -15,6 +15,7 @@ from bark.agent.deps import AgentDeps
 from bark.agent.prompts import dynamic_instructions
 from bark.config import Settings, get_settings
 from bark.skills import tools as skill_tools
+from bark.tools import browser as browser_tools
 from bark.tools import files as file_tools
 from bark.tools import github_tools, google_tools, memory_tools, notion_tools
 from bark.tools import images as image_tools
@@ -99,12 +100,30 @@ def create_agent(
     agent.tool(google_tools.draft_gmail)
     agent.tool(google_tools.send_gmail)
     agent.tool(google_tools.create_calendar_event)
+    agent.tool(google_tools.list_calendar_events)
     agent.tool(google_tools.find_calendar_freebusy)
     agent.tool(google_tools.search_drive_files)
     agent.tool(google_tools.read_google_doc)
     agent.tool(google_tools.create_google_doc)
     agent.tool(google_tools.read_google_sheet)
     agent.tool(google_tools.update_google_sheet)
+
+    async def _only_when_browsing(ctx: RunContext[AgentDeps], tool_def):
+        settings = ctx.deps.settings
+        if browser_tools.has_browser_session(
+            ctx.deps.chat_id,
+            settings.browser_idle_timeout_seconds,
+        ):
+            return tool_def
+        return None
+
+    agent.tool(browser_tools.open_browser)
+    agent.tool(browser_tools.close_browser, prepare=_only_when_browsing)
+    agent.tool(browser_tools.browser_navigate, prepare=_only_when_browsing)
+    agent.tool(browser_tools.browser_snapshot, prepare=_only_when_browsing)
+    agent.tool(browser_tools.browser_click, prepare=_only_when_browsing)
+    agent.tool(browser_tools.browser_type, prepare=_only_when_browsing)
+    agent.tool(browser_tools.browser_screenshot, prepare=_only_when_browsing)
 
     return agent
 

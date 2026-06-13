@@ -116,7 +116,19 @@ src/bark/
 
 ## Optional integrations
 
-Set keys in `.env` as needed: `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `NOTION_API_KEY`, `GITHUB_TOKEN`, `GOOGLE_CREDENTIALS_PATH`, S3 vars, `MCP_CONFIG_PATH`, `DIGEST_CRON`.
+Set keys in `.env` as needed: `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `NOTION_API_KEY`, `GITHUB_TOKEN`, Google vars (`GOOGLE_CREDENTIALS_PATH` or `GOOGLE_CLIENT_*`), S3 vars, `MCP_CONFIG_PATH`, `DIGEST_CRON`. See [docs/GOOGLE.md](docs/GOOGLE.md) for Workspace setup.
+
+### Browser use
+
+For interactive web tasks (logins, forms, JS-heavy apps), Bark can drive a headless Chromium instance via CDP. The browserless container is **opt-in** — it does not start with a normal `docker compose up`:
+
+```bash
+docker compose --profile browser up -d
+```
+
+Set `BROWSER_CDP_URL=ws://browserless:3000` in `.env` (same Docker network; no host port needed). Load the `browse` skill with `read_skill` for the full workflow.
+
+Not recommended on the Raspberry Pi — the browserless service needs ~768 MB RAM on top of Postgres and Bark, which exceeds the Pi tuning targets in [docs/HOSTING-PI.md](docs/HOSTING-PI.md).
 
 ## CI and container images
 

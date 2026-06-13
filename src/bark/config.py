@@ -94,6 +94,20 @@ class Settings(BaseSettings):
         default=None,
         alias="GOOGLE_CREDENTIALS_PATH",
     )
+    google_client_secrets_path: str | None = Field(
+        default=None,
+        alias="GOOGLE_CLIENT_SECRETS_PATH",
+    )
+    google_client_id: str | None = Field(default=None, alias="GOOGLE_CLIENT_ID")
+    google_client_secret: str | None = Field(default=None, alias="GOOGLE_CLIENT_SECRET")
+    google_refresh_token: str | None = Field(default=None, alias="GOOGLE_REFRESH_TOKEN")
+
+    # Browser (self-hosted browserless over CDP)
+    browser_cdp_url: str | None = Field(default=None, alias="BROWSER_CDP_URL")
+    browser_idle_timeout_seconds: int = Field(
+        default=300,
+        alias="BROWSER_IDLE_TIMEOUT_SECONDS",
+    )
 
     # S3 (optional artifact storage)
     s3_endpoint_url: str | None = Field(default=None, alias="S3_ENDPOINT_URL")

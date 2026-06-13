@@ -27,6 +27,15 @@ services:
       - bark_workspace:/app/workspace
     restart: unless-stopped
 
+  browserless:
+    profiles: ["browser"]
+    image: ghcr.io/browserless/chromium:latest
+    environment:
+      TIMEOUT: "300000"
+      CONCURRENT: "2"
+    mem_limit: 768m
+    restart: unless-stopped
+
 volumes:
   bark_pgdata:
   bark_workspace:
