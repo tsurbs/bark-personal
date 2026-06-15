@@ -10,7 +10,6 @@ from bark.agent.deps import AgentDeps
 from bark.config import Settings
 from bark.tools.web_images import (
     _collect_firecrawl_image_urls,
-    _collect_tavily_image_urls,
     _download_image_bytes,
     _normalize_image_url,
     fetch_image,
@@ -29,19 +28,6 @@ def test_normalize_image_url_dict():
     assert _normalize_image_url({"image_url": "https://example.com/b.png"}) == (
         "https://example.com/b.png"
     )
-
-
-def test_collect_tavily_image_urls():
-    response = {
-        "images": ["https://example.com/top.jpg", {"url": "https://example.com/meta.png"}],
-        "results": [{"images": ["https://example.com/page.webp"]}],
-    }
-    urls = _collect_tavily_image_urls(response)
-    assert urls == [
-        "https://example.com/top.jpg",
-        "https://example.com/meta.png",
-        "https://example.com/page.webp",
-    ]
 
 
 def test_collect_firecrawl_image_urls():
@@ -117,7 +103,6 @@ async def test_search_images_no_keys():
         OWNER_TELEGRAM_ID=1,
         OPENROUTER_API_KEY="k",
         DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
-        TAVILY_API_KEY=None,
         FIRECRAWL_API_KEY=None,
     )
     deps = AgentDeps(db=None, settings=settings)
@@ -129,23 +114,24 @@ async def test_search_images_no_keys():
 
 
 @pytest.mark.asyncio
-async def test_search_images_uses_tavily_and_downloads(tmp_path: Path):
+async def test_search_images_uses_firecrawl_and_downloads(tmp_path: Path):
     settings = Settings(
         TELEGRAM_BOT_TOKEN="t",
         OWNER_TELEGRAM_ID=1,
         OPENROUTER_API_KEY="k",
         DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
-        TAVILY_API_KEY="tvly-test",
+        FIRECRAWL_API_KEY="fc-test",
+        WORKSPACE_DIR=str(tmp_path),
     )
     deps = AgentDeps(db=None, settings=settings)
     deps.collect_file = MagicMock()
     ctx = MagicMock(spec=RunContext)
     ctx.deps = deps
 
+    mock_result = MagicMock()
+    mock_result.images = ["https://example.com/panda.jpg"]
     mock_client = AsyncMock()
-    mock_client.search = AsyncMock(
-        return_value={"images": ["https://example.com/panda.jpg"], "results": []}
-    )
+    mock_client.search = AsyncMock(return_value=mock_result)
 
     png = b"\x89PNG\r\n\x1a\n" + b"x" * 32
 
@@ -154,14 +140,13 @@ async def test_search_images_uses_tavily_and_downloads(tmp_path: Path):
 
     transport = httpx.MockTransport(handler)
     with (
-        patch("bark.tools.web_images.AsyncTavilyClient", return_value=mock_client),
+        patch("firecrawl.AsyncFirecrawl", return_value=mock_client),
         patch("bark.tools.web_images.httpx.AsyncClient", side_effect=_mock_http_client(transport)),
     ):
         result = await search_images(ctx, "red panda")
 
     assert result.path.exists()
-    mock_client.search.assert_awaited_once()
-    assert mock_client.search.await_args.kwargs["include_images"] is True
+    mock_client.search.assert_awaited_once_with("red panda", sources=["images"])
 
 
 @pytest.mark.asyncio

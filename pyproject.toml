@@ -16,7 +16,6 @@ dependencies = [
     "httpx>=0.28.0",
     "logfire>=3.14.0",
     "openai>=2.24.0",
-    "tavily-python>=0.7.22",
     "firecrawl-py>=4.18.0",
     "notion-client>=3.0.0",
     "pygithub>=2.8.1",

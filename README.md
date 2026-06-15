@@ -116,7 +116,7 @@ src/bark/
 
 ## Optional integrations
 
-Set keys in `.env` as needed: `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `NOTION_API_KEY`, `GITHUB_TOKEN`, Google vars (`GOOGLE_CREDENTIALS_PATH` or `GOOGLE_CLIENT_*`), S3 vars, `MCP_CONFIG_PATH`, `DIGEST_CRON`. See [docs/GOOGLE.md](docs/GOOGLE.md) for Workspace setup.
+Set keys in `.env` as needed: `FIRECRAWL_API_KEY`, `NOTION_API_KEY`, `GITHUB_TOKEN`, Google vars (`GOOGLE_CREDENTIALS_PATH` or `GOOGLE_CLIENT_*`), S3 vars, `MCP_CONFIG_PATH`, `DIGEST_CRON`. See [docs/GOOGLE.md](docs/GOOGLE.md) for Workspace setup.
 
 ### Browser use
 

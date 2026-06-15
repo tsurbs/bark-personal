@@ -11,7 +11,6 @@ from urllib.parse import urlparse
 import httpx
 from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRetry
-from tavily import AsyncTavilyClient
 
 from bark.agent.deps import AgentDeps
 from bark.tools.types import SendFile
@@ -63,26 +62,6 @@ def _guess_mime_from_url(url: str) -> str | None:
 
 def _extension_for_mime(mime: str) -> str:
     return _EXT_BY_MIME.get(mime, ".jpg")
-
-
-def _collect_tavily_image_urls(response: dict[str, Any]) -> list[str]:
-    urls: list[str] = []
-    seen: set[str] = set()
-
-    def add(entry: Any) -> None:
-        url = _normalize_image_url(entry)
-        if url and url not in seen:
-            seen.add(url)
-            urls.append(url)
-
-    for entry in response.get("images") or []:
-        add(entry)
-
-    for result in response.get("results") or []:
-        for entry in result.get("images") or []:
-            add(entry)
-
-    return urls
 
 
 def _collect_firecrawl_image_urls(result: Any) -> list[str]:
@@ -177,39 +156,16 @@ async def _download_and_queue(
 
 
 async def _search_image_urls(settings, query: str) -> list[str]:
-    urls: list[str] = []
-    seen: set[str] = set()
+    if not settings.firecrawl_api_key:
+        return []
+    try:
+        from firecrawl import AsyncFirecrawl
 
-    def extend(new_urls: list[str]) -> None:
-        for url in new_urls:
-            if url not in seen:
-                seen.add(url)
-                urls.append(url)
-
-    if settings.tavily_api_key:
-        try:
-            client = AsyncTavilyClient(api_key=settings.tavily_api_key)
-            response = await client.search(
-                query=query,
-                search_depth="advanced",
-                include_images=True,
-                include_image_descriptions=True,
-            )
-            extend(_collect_tavily_image_urls(response))
-        except Exception:
-            pass
-
-    if not urls and settings.firecrawl_api_key:
-        try:
-            from firecrawl import AsyncFirecrawl
-
-            client = AsyncFirecrawl(api_key=settings.firecrawl_api_key)
-            result = await client.search(query, sources=["images"])
-            extend(_collect_firecrawl_image_urls(result))
-        except Exception:
-            pass
-
-    return urls
+        client = AsyncFirecrawl(api_key=settings.firecrawl_api_key)
+        result = await client.search(query, sources=["images"])
+        return _collect_firecrawl_image_urls(result)
+    except Exception:
+        return []
 
 
 async def fetch_image(
@@ -230,15 +186,13 @@ async def fetch_image(
 async def search_images(ctx: RunContext[AgentDeps], query: str) -> SendFile:
     """Find a real photo on the web matching a query and send it in chat.
 
-    Searches with Tavily (and Firecrawl image search as fallback), downloads the
-    best match, and delivers it as a Telegram photo. Prefer this over generate_image
-    when the user wants an actual photograph or illustration from the web.
+    Searches with Firecrawl, downloads the best match, and delivers it as a Telegram
+    photo. Prefer this over generate_image when the user wants an actual photograph
+    or illustration from the web.
     """
     settings = ctx.deps.settings
-    if not settings.tavily_api_key and not settings.firecrawl_api_key:
-        raise ModelRetry(
-            "Image search is not configured (set TAVILY_API_KEY or FIRECRAWL_API_KEY)."
-        )
+    if not settings.firecrawl_api_key:
+        raise ModelRetry("Image search is not configured (set FIRECRAWL_API_KEY).")
 
     urls = await _search_image_urls(settings, query)
     if not urls:

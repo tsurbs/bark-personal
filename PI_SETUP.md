@@ -145,7 +145,7 @@ postgresql+asyncpg://bark:bark@postgres:5432/bark
 
 ### Optional integrations
 
-Set as needed: `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `NOTION_API_KEY`, `GITHUB_TOKEN`, `GOOGLE_CREDENTIALS_PATH`, `MCP_CONFIG_PATH`, `DIGEST_CRON`, S3 vars. See [.env.example](.env.example).
+Set as needed: `FIRECRAWL_API_KEY`, `NOTION_API_KEY`, `GITHUB_TOKEN`, `GOOGLE_CREDENTIALS_PATH`, `MCP_CONFIG_PATH`, `DIGEST_CRON`, S3 vars. See [.env.example](.env.example).
 
 ---
 

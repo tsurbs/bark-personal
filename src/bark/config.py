@@ -86,7 +86,6 @@ class Settings(BaseSettings):
     )
 
     # Optional integrations
-    tavily_api_key: str | None = Field(default=None, alias="TAVILY_API_KEY")
     firecrawl_api_key: str | None = Field(default=None, alias="FIRECRAWL_API_KEY")
     notion_api_key: str | None = Field(default=None, alias="NOTION_API_KEY")
     github_token: str | None = Field(default=None, alias="GITHUB_TOKEN")

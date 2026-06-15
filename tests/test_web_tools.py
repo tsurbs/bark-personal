@@ -5,7 +5,23 @@ from pydantic_ai import RunContext
 
 from bark.agent.deps import AgentDeps
 from bark.config import Settings
-from bark.tools.web import web_search
+from bark.tools.web import _format_firecrawl_search_results, web_search
+
+
+def test_format_firecrawl_search_results():
+    result = MagicMock()
+    result.web = [
+        MagicMock(title="A", url="http://a", description="body", snippet=None, markdown=None),
+    ]
+    result.news = [
+        MagicMock(title="B", url="http://b", description=None, snippet="news body", markdown=None),
+    ]
+    lines = _format_firecrawl_search_results(result)
+    assert len(lines) == 2
+    assert "A" in lines[0]
+    assert "http://a" in lines[0]
+    assert "B" in lines[1]
+    assert "news body" in lines[1]
 
 
 @pytest.mark.asyncio
@@ -15,7 +31,7 @@ async def test_web_search_no_key():
         OWNER_TELEGRAM_ID=1,
         OPENROUTER_API_KEY="k",
         DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
-        TAVILY_API_KEY=None,
+        FIRECRAWL_API_KEY=None,
     )
     deps = AgentDeps(db=None, settings=settings)
     ctx = MagicMock(spec=RunContext)
@@ -31,18 +47,22 @@ async def test_web_search_success():
         OWNER_TELEGRAM_ID=1,
         OPENROUTER_API_KEY="k",
         DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
-        TAVILY_API_KEY="tvly-test",
+        FIRECRAWL_API_KEY="fc-test",
     )
     deps = AgentDeps(db=None, settings=settings)
     ctx = MagicMock(spec=RunContext)
     ctx.deps = deps
 
+    mock_result = MagicMock()
+    mock_result.web = [
+        MagicMock(title="A", url="http://a", description="body", snippet=None, markdown=None),
+    ]
+    mock_result.news = []
     mock_client = AsyncMock()
-    mock_client.search = AsyncMock(
-        return_value={"results": [{"title": "A", "url": "http://a", "content": "body"}]}
-    )
+    mock_client.search = AsyncMock(return_value=mock_result)
 
-    with patch("bark.tools.web.AsyncTavilyClient", return_value=mock_client):
+    with patch("firecrawl.AsyncFirecrawl", return_value=mock_client):
         result = await web_search(ctx, "hello")
     assert "A" in result
     assert "http://a" in result
+    mock_client.search.assert_awaited_once_with("hello")
