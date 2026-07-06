@@ -20,7 +20,7 @@ from bark.db.session import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
-MessageSender = Callable[[int, str], Awaitable[None]]
+MessageSender = Callable[[str, str], Awaitable[None]]
 
 _scheduler: AsyncIOScheduler | None = None
 _send_message: MessageSender | None = None

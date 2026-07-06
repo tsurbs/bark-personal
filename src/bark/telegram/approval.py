@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class PendingApproval:
     approval_id: str
     description: str
-    chat_id: int
+    chat_id: int | str
     message_id: int | None = None
     future: asyncio.Future[bool] = field(default_factory=asyncio.Future)
 
@@ -32,7 +32,7 @@ class ApprovalManager:
     def get(self, approval_id: str) -> PendingApproval | None:
         return self._pending.get(approval_id)
 
-    async def request_approval(self, chat_id: int, description: str) -> bool:
+    async def request_approval(self, chat_id: int | str, description: str) -> bool:
         approval_id = str(uuid.uuid4())[:8]
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         pending = PendingApproval(

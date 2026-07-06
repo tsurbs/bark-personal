@@ -11,6 +11,9 @@ backups/
 .ruff_cache/
 dist/
 build/
+web/node_modules/
+web/build/
+web/.svelte-kit/
 .git/
 .gitignore
 tests/

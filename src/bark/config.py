@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -16,8 +16,9 @@ class Settings(BaseSettings):
     )
 
     # Telegram
-    telegram_bot_token: str = Field(alias="TELEGRAM_BOT_TOKEN")
-    owner_telegram_id: int = Field(alias="OWNER_TELEGRAM_ID")
+    telegram_bot_token: str | None = Field(default=None, alias="TELEGRAM_BOT_TOKEN")
+    telegram_enabled: bool = Field(default=True, alias="TELEGRAM_ENABLED")
+    owner_telegram_id: int = Field(default=0, alias="OWNER_TELEGRAM_ID")
     allowed_telegram_ids: Annotated[list[int], NoDecode] = Field(
         default_factory=list,
         alias="ALLOWED_TELEGRAM_IDS",
@@ -39,6 +40,11 @@ class Settings(BaseSettings):
         default="google/gemini-2.5-flash",
         alias="FAST_MODEL",
     )
+    thread_naming_model: str = Field(
+        default="google/gemini-2.5-flash-lite",
+        alias="THREAD_NAMING_MODEL",
+    )
+    thread_naming_enabled: bool = Field(default=True, alias="THREAD_NAMING_ENABLED")
     stt_model: str = Field(
         default="openai/whisper-1",
         alias="STT_MODEL",
@@ -118,6 +124,15 @@ class Settings(BaseSettings):
     # Shell sandbox
     workspace_dir: Path = Field(default=Path("workspace"), alias="WORKSPACE_DIR")
 
+    # Coding mode (opencode PTY sessions in web stage)
+    coding_opencode_command: str = Field(default="opencode", alias="CODING_OPENCODE_COMMAND")
+    coding_idle_minutes: int = Field(default=30, alias="CODING_IDLE_MINUTES")
+    coding_scrollback_bytes: int = Field(default=262_144, alias="CODING_SCROLLBACK_BYTES")
+    coding_mount_roots: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        alias="CODING_MOUNT_ROOTS",
+    )
+
     # Scheduler
     digest_cron: str | None = Field(default=None, alias="DIGEST_CRON")
 
@@ -127,6 +142,42 @@ class Settings(BaseSettings):
     # Observability
     logfire_token: str | None = Field(default=None, alias="LOGFIRE_TOKEN")
     debug_timing: bool = Field(default=True, alias="BARK_DEBUG")
+
+    # Web surface (FastAPI + WebSocket PWA backend)
+    web_enabled: bool = Field(default=False, alias="WEB_ENABLED")
+    web_host: str = Field(default="0.0.0.0", alias="WEB_HOST")
+    web_port: int = Field(default=8080, alias="WEB_PORT")
+    web_session_secret: str = Field(default="", alias="WEB_SESSION_SECRET")
+    web_rotation_policy: str = Field(default="suggest", alias="WEB_ROTATION_POLICY")
+    web_pairing_code: str = Field(default="", alias="WEB_PAIRING_CODE")
+    web_push_vapid_public_key: str = Field(default="", alias="WEB_PUSH_VAPID_PUBLIC_KEY")
+    web_push_vapid_private_key: str = Field(default="", alias="WEB_PUSH_VAPID_PRIVATE_KEY")
+    web_push_vapid_claims_email: str = Field(
+        default="mailto:owner@example.com",
+        alias="WEB_PUSH_VAPID_CLAIMS_EMAIL",
+    )
+    web_assetlinks_package: str = Field(default="", alias="WEB_ASSETLINKS_PACKAGE")
+    web_assetlinks_fingerprint: str = Field(default="", alias="WEB_ASSETLINKS_FINGERPRINT")
+    web_static_dir: Path | None = Field(default=None, alias="WEB_STATIC_DIR")
+    web_secure_cookies: bool = Field(default=False, alias="WEB_SECURE_COOKIES")
+
+    @model_validator(mode="after")
+    def validate_surface_config(self) -> "Settings":
+        if self.web_enabled and not self.web_session_secret.strip():
+            raise ValueError("WEB_SESSION_SECRET is required when WEB_ENABLED=true")
+        if self.telegram_enabled and not self.telegram_bot_token:
+            raise ValueError("TELEGRAM_BOT_TOKEN is required when TELEGRAM_ENABLED=true")
+        if not self.web_enabled and not self.telegram_enabled:
+            raise ValueError("At least one of WEB_ENABLED or TELEGRAM_ENABLED must be true")
+        return self
+
+    @field_validator("web_rotation_policy")
+    @classmethod
+    def validate_rotation_policy(cls, value: str) -> str:
+        allowed = {"auto", "idle_only", "manual", "suggest"}
+        if value not in allowed:
+            raise ValueError(f"WEB_ROTATION_POLICY must be one of: {', '.join(sorted(allowed))}")
+        return value
 
     @field_validator("mcp_config_path", mode="before")
     @classmethod
@@ -157,10 +208,24 @@ class Settings(BaseSettings):
             return [value]
         return [int(part.strip()) for part in str(value).split(",") if part.strip()]
 
+    @field_validator("coding_mount_roots", mode="before")
+    @classmethod
+    def parse_coding_mount_roots(cls, value: object) -> list[str]:
+        if value is None or value == "":
+            return []
+        if isinstance(value, list):
+            return [str(v).strip() for v in value if str(v).strip()]
+        return [part.strip() for part in str(value).split(",") if part.strip()]
+
     @property
     def files_dir(self) -> Path:
         """Persistent directory for agent-created and user-uploaded files."""
         return self.workspace_dir / "files"
+
+    @property
+    def projects_dir(self) -> Path:
+        """Global coding projects tree (per-chat subfolders created on demand)."""
+        return self.workspace_dir / "projects"
 
     @property
     def all_allowed_telegram_ids(self) -> set[int]:

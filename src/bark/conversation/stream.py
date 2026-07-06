@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 
@@ -20,6 +21,7 @@ from pydantic_ai.usage import UsageLimits
 from bark.agent.deps import AgentDeps
 from bark.agent.limits import usage_limit_reply, usage_limits_for_settings
 from bark.conversation.constants import TOOL_STATUS
+from bark.conversation.llm_debug import TurnLlmDebugTracker, record_llm_run_debug
 from bark.conversation.timing import TurnTimer
 from bark.conversation.tokens import TurnTokenTracker, record_llm_run_usage
 from bark.tools.types import InlineKeyboardLayout, SendFile
@@ -45,7 +47,9 @@ async def stream_agent_turn(
     on_text: OnText | None = None,
     timer: TurnTimer | None = None,
     token_tracker: TurnTokenTracker | None = None,
+    llm_debug_tracker: TurnLlmDebugTracker | None = None,
     model_name: str = "",
+    cancel_event: asyncio.Event | None = None,
 ) -> tuple[str, list[SendFile], InlineKeyboardLayout | None]:
     """Run the agent with streaming events and optional surface callbacks.
 
@@ -90,6 +94,8 @@ async def stream_agent_turn(
             usage_limits=limits,
         ) as stream:
             async for event in stream:
+                if cancel_event is not None and cancel_event.is_set():
+                    break
                 if isinstance(event, FunctionToolCallEvent):
                     _tick(f"agent: tool {event.part.tool_name}")
                 elif isinstance(event, FunctionToolResultEvent):
@@ -116,6 +122,8 @@ async def stream_agent_turn(
                             event.result,
                             default_model=model_name,
                         )
+                    if llm_debug_tracker is not None:
+                        record_llm_run_debug(llm_debug_tracker, event.result)
                     if event.result.output and not accumulated.strip():
                         accumulated = str(event.result.output)
     except UsageLimitExceeded as exc:

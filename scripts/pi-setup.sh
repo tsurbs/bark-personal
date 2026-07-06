@@ -64,7 +64,7 @@ else
 fi
 
 mkdir -p backups
-chmod +x scripts/backup-db.sh scripts/pi-compose scripts/pi-pull.sh scripts/pi-auto-update.sh 2>/dev/null || true
+chmod +x scripts/backup-db.sh scripts/pi-compose scripts/pi-pull.sh scripts/pi-auto-update.sh scripts/generate-web-secrets.sh 2>/dev/null || true
 
 if [ ! -f /etc/systemd/system/docker.service ] && [ ! -f /lib/systemd/system/docker.service ]; then
   warn "Could not find docker systemd unit; ensure Docker starts on boot."
@@ -80,9 +80,12 @@ fi
 
 info "Next steps:"
 echo "  1. Edit $ROOT/.env (TELEGRAM_BOT_TOKEN, OWNER_TELEGRAM_ID, OPENROUTER_API_KEY, LOGFIRE_TOKEN)"
-echo "  2. Set BARK_IMAGE=ghcr.io/OWNER/REPO:main in .env (and BARK_COMPOSE_PROFILE=${BARK_COMPOSE_PROFILE:-pi} on 4 GB boards)"
-echo "  3. Start (pull CI image):  BARK_COMPOSE_PROFILE=${BARK_COMPOSE_PROFILE:-pi} ./scripts/pi-pull.sh"
-echo "     Or build on Pi:         BARK_COMPOSE_PROFILE=${BARK_COMPOSE_PROFILE:-pi} ./scripts/pi-compose up -d --build"
-echo "  4. Optional auto-updates:  see docs/HOSTING-PI.md §5 (systemd timer)"
-echo "  5. Watch logs:       ./scripts/pi-compose logs -f bark"
-echo "  6. Read the full guide: docs/HOSTING-PI.md"
+echo "  2. Web UI + HTTPS tunnel: ./scripts/generate-web-secrets.sh → add to .env, then docs/HOSTING-CLOUDFLARE.md"
+echo "  3. Set BARK_IMAGE=ghcr.io/OWNER/REPO:main in .env"
+echo "     Telegram only:  BARK_COMPOSE_PROFILE=${BARK_COMPOSE_PROFILE:-pi}"
+echo "     Web + tunnel:   BARK_COMPOSE_PROFILE=${BARK_COMPOSE_PROFILE:-pi}-tunnel  (or pi-4gb-tunnel on 4 GB)"
+echo "  4. Start (pull CI image):  ./scripts/pi-auto-update.sh"
+echo "     Or build on Pi:         BARK_COMPOSE_PROFILE=... ./scripts/pi-compose up -d --build"
+echo "  5. Optional auto-updates:  see docs/HOSTING-PI.md §5 (systemd timer)"
+echo "  6. Watch logs:       ./scripts/pi-compose logs -f bark"
+echo "  7. Read the full guide: docs/HOSTING-PI.md (Pi) or docs/HOSTING-CLOUDFLARE.md (web + tunnel)"

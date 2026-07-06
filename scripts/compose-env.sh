@@ -13,14 +13,23 @@ compose_files() {
     pi)
       printf '%s' "-f $ROOT/docker-compose.yml -f $ROOT/docker-compose.pi.yml"
       ;;
+    pi-tunnel)
+      printf '%s' "-f $ROOT/docker-compose.yml -f $ROOT/docker-compose.pi.yml -f $ROOT/docker-compose.tunnel.yml"
+      ;;
     pi-4gb)
       printf '%s' "-f $ROOT/docker-compose.yml -f $ROOT/docker-compose.pi.yml -f $ROOT/docker-compose.pi-4gb.yml"
+      ;;
+    pi-4gb-tunnel)
+      printf '%s' "-f $ROOT/docker-compose.yml -f $ROOT/docker-compose.pi.yml -f $ROOT/docker-compose.pi-4gb.yml -f $ROOT/docker-compose.tunnel.yml"
       ;;
     prod)
       printf '%s' "-f $ROOT/docker-compose.yml"
       ;;
+    prod-tunnel)
+      printf '%s' "-f $ROOT/docker-compose.yml -f $ROOT/docker-compose.tunnel.yml"
+      ;;
     *)
-      echo "Unknown BARK_COMPOSE_PROFILE: $profile (use dev, pi, pi-4gb, or prod)" >&2
+      echo "Unknown BARK_COMPOSE_PROFILE: $profile (use dev, pi, pi-tunnel, pi-4gb, pi-4gb-tunnel, prod, or prod-tunnel)" >&2
       return 1
       ;;
   esac
