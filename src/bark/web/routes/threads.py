@@ -193,19 +193,8 @@ async def switch_thread(
     meta = meta_map.get(thread_id)
     if meta is not None and meta.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Thread not found")
-    exists = await db.execute(
-        select(Message.id)
-        .where(Message.chat_id == chat.id, Message.thread_id == thread_id)
-        .limit(1)
-    )
-    summary_exists = await db.execute(
-        select(Summary.id)
-        .where(Summary.chat_id == chat.id, Summary.thread_id == thread_id)
-        .limit(1)
-    )
-    if exists.scalar_one_or_none() is None and summary_exists.scalar_one_or_none() is None:
-        if thread_id != chat.thread_id:
-            raise HTTPException(status_code=404, detail="Thread not found")
+    if not await thread_exists(db, chat, thread_id) and thread_id != chat.thread_id:
+        raise HTTPException(status_code=404, detail="Thread not found")
     chat.thread_id = thread_id
     await db.commit()
     return {"thread_id": thread_id}

@@ -24,9 +24,14 @@
 		}
 		submitting = true;
 		error = '';
-		const ok = await onSubmit(code.trim());
-		if (!ok) error = 'Invalid pairing code. Try again.';
-		submitting = false;
+		try {
+			const ok = await onSubmit(code.trim());
+			if (!ok) error = 'Invalid pairing code. Try again.';
+		} catch {
+			error = 'Could not reach the server. Try again.';
+		} finally {
+			submitting = false;
+		}
 	}
 
 	function handleKeydown(e: KeyboardEvent) {

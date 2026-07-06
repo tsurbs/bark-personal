@@ -107,8 +107,12 @@
 		}
 	});
 
+	let lastContentId: string | null = $state(null);
+
 	$effect(() => {
-		content?.id;
+		const id = content?.id ?? null;
+		if (id === lastContentId) return;
+		lastContentId = id;
 		viewingVersion = null;
 		versionBody = '';
 		editing = false;
@@ -600,7 +604,7 @@
 						<iframe
 							class="stage-file stage-file--html"
 							title={content.title ?? 'HTML'}
-							sandbox="allow-scripts allow-same-origin"
+							sandbox="allow-scripts"
 							srcdoc={htmlSrcdoc}
 						></iframe>
 					{/if}
@@ -608,7 +612,7 @@
 					<iframe
 						class="stage-file stage-file--html"
 						title={content.title ?? 'HTML'}
-						sandbox="allow-scripts allow-same-origin"
+						sandbox="allow-scripts"
 						srcdoc={displayBody}
 					></iframe>
 				{/if}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -105,6 +105,8 @@ async def list_messages(
         chat.thread_id = saved_thread
 
     if since is not None:
+        if since.tzinfo is not None:
+            since = since.astimezone(UTC).replace(tzinfo=None)
         messages = [m for m in messages if m.created_at > since]
 
     items = await _messages_to_items(db, chat.id, thread_id, messages)

@@ -19,6 +19,7 @@ def _settings(tmp_path: Path, script: Path, **overrides) -> Settings:
         "DATABASE_URL": "postgresql+asyncpg://bark:bark@localhost/bark",
         "WEB_ENABLED": True,
         "WEB_SESSION_SECRET": "secret",
+        "WEB_PAIRING_CODE": "TESTCODE",
         "WORKSPACE_DIR": str(tmp_path),
         "CODING_OPENCODE_COMMAND": str(script),
         "CODING_IDLE_MINUTES": 999,

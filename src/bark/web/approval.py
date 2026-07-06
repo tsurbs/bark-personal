@@ -65,9 +65,11 @@ class WebApprovalManager:
         finally:
             self._pending.pop(approval_id, None)
 
-    async def resolve(self, approval_id: str, approved: bool) -> bool:
+    async def resolve(self, approval_id: str, approved: bool, chat_id: str | None = None) -> bool:
         pending = self._pending.get(approval_id)
         if pending is None or pending.future.done():
+            return False
+        if chat_id is not None and pending.chat_id != chat_id:
             return False
         pending.future.set_result(approved)
         return True

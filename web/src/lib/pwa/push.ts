@@ -60,7 +60,11 @@ export async function unsubscribeFromPush(): Promise<void> {
 	const registration = await navigator.serviceWorker.getRegistration();
 	if (!registration) return;
 	const sub = await registration.pushManager.getSubscription();
-	if (sub) await sub.unsubscribe();
+	if (sub) {
+		const endpoint = sub.endpoint;
+		await sub.unsubscribe();
+		await rest.unsubscribePush(endpoint).catch(() => {});
+	}
 }
 
 export async function updateBadge(count: number): Promise<void> {

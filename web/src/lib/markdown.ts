@@ -37,7 +37,9 @@ export function resolveFileUrl(url: string): string {
 	if (!url || EXTERNAL_SRC.test(url)) return url;
 	if (url.startsWith('/files/')) return url;
 	const path = url.replace(/^\.?\/+/, '').replace(/^files\//, '');
-	return `/files/${path.split('/').map(encodeURIComponent).join('/')}`;
+	const segments = path.split('/').filter((segment) => segment && segment !== '.' && segment !== '..');
+	if (!segments.length) return url;
+	return `/files/${segments.map(encodeURIComponent).join('/')}`;
 }
 
 /** Map local/workspace image paths (files/x.png, /abs/path, bare names) to the backend file route. */

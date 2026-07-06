@@ -1,8 +1,7 @@
 import { pairAuth } from '$lib/api/rest';
 
-export async function pairWithCode(code: string): Promise<boolean> {
-	const result = await pairAuth(code.trim());
-	return result.ok;
+export async function pairWithCode(code: string): Promise<{ ok: boolean; token?: string }> {
+	return pairAuth(code.trim());
 }
 
 export function isAuthenticated(): boolean {

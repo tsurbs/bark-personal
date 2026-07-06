@@ -12,7 +12,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 def main() -> None:
     settings = get_settings()
     uvicorn.run(
-        "bark.web.app:app",
+        "bark.web.app:create_app",
+        factory=True,
         host=settings.web_host,
         port=settings.web_port,
         reload=False,

@@ -165,6 +165,8 @@ class Settings(BaseSettings):
     def validate_surface_config(self) -> "Settings":
         if self.web_enabled and not self.web_session_secret.strip():
             raise ValueError("WEB_SESSION_SECRET is required when WEB_ENABLED=true")
+        if self.web_enabled and not self.web_pairing_code.strip():
+            raise ValueError("WEB_PAIRING_CODE is required when WEB_ENABLED=true")
         if self.telegram_enabled and not self.telegram_bot_token:
             raise ValueError("TELEGRAM_BOT_TOKEN is required when TELEGRAM_ENABLED=true")
         if not self.web_enabled and not self.telegram_enabled:

@@ -17,8 +17,11 @@
 	async function handleDelete() {
 		if (deleting) return;
 		deleting = true;
-		await onConfirm(keepContext);
-		deleting = false;
+		try {
+			await onConfirm(keepContext);
+		} finally {
+			deleting = false;
+		}
 	}
 
 	function handleKeydown(e: KeyboardEvent) {

@@ -92,8 +92,6 @@ async def _telegram_stream(**kwargs) -> tuple[str, list]:
         message_history=kwargs["history"],
         usage_limits=kwargs["usage_limits"],
         display_prefix=kwargs.get("display_prefix"),
-        on_status=kwargs.get("on_status"),
-        on_text=kwargs.get("on_text"),
         timer=kwargs.get("timer"),
         token_tracker=kwargs.get("token_tracker"),
         model_name=kwargs.get("model_name", ""),

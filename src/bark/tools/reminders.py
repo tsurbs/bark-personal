@@ -73,6 +73,8 @@ async def list_reminders(ctx: RunContext[AgentDeps]) -> str:
 async def cancel_reminder(ctx: RunContext[AgentDeps], reminder_id: str) -> str:
     """Cancel a reminder by ID prefix."""
     chat_id = ctx.deps.chat_id
+    if chat_id is None:
+        return "No chat context."
     chat = await get_or_create_chat(ctx.deps.db, chat_id)
     result = await ctx.deps.db.execute(
         select(Reminder).where(Reminder.chat_id == chat.id, Reminder.status == "pending")

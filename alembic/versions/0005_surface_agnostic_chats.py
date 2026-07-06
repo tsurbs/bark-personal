@@ -107,6 +107,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    conn = op.get_bind()
+    non_telegram = conn.execute(
+        sa.text("SELECT count(*) FROM chats WHERE telegram_chat_id IS NULL")
+    ).scalar_one()
+    if non_telegram:
+        raise RuntimeError(
+            "Cannot downgrade past revision 0005: "
+            f"{non_telegram} chat(s) have no telegram_chat_id (created via a "
+            "non-Telegram surface) and cannot be represented by the legacy schema."
+        )
+
     op.drop_index("ix_push_subscriptions_chat_id", table_name="push_subscriptions")
     op.drop_table("push_subscriptions")
 

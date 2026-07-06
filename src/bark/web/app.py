@@ -921,6 +921,3 @@ async def _run_agent_turn(chat_id: str, frame: dict[str, Any], settings: Setting
             cancelled=cancelled,
         )
         release_turn(chat_id, turn_id)
-
-
-app = create_app()

@@ -42,9 +42,8 @@ async def resolve_approval(
     body: ResolveRequest,
     session: SessionPayload = Depends(_session_dep),
 ) -> dict[str, bool]:
-    del session
     manager = get_approval_manager()
-    ok = await manager.resolve(approval_id, body.approved)
+    ok = await manager.resolve(approval_id, body.approved, session.chat_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Approval not found or already resolved")
     return {"ok": True}

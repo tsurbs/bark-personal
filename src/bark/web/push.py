@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -80,11 +81,13 @@ async def send_web_push(chat_id: str, payload: dict) -> None:
     data = json.dumps(payload)
     for sub in subs:
         try:
-            webpush(
+            await asyncio.to_thread(
+                webpush,
                 subscription_info=sub.subscription_json,
                 data=data,
                 vapid_private_key=settings.web_push_vapid_private_key,
                 vapid_claims={"sub": settings.web_push_vapid_claims_email},
+                timeout=10,
             )
         except WebPushException as exc:
             logger.warning("Web push failed for %s: %s", sub.endpoint[:40], exc)

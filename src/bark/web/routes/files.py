@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import mimetypes
 import re
 import uuid
@@ -17,7 +18,9 @@ from bark.web.auth import SessionPayload, require_session
 
 router = APIRouter(tags=["files"])
 
-# In-memory registry of uploaded file ids → paths (scoped to workspace/files)
+_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+# Cache of stable file ids → paths (ids are deterministic from path)
 _file_registry: dict[str, Path] = {}
 
 
@@ -42,11 +45,29 @@ def guess_file_mime(path: Path) -> str:
 
 def content_disposition_type(mime: str) -> str:
     """Stage iframes/img tags need inline disposition; downloads stay attachment."""
-    if mime == "text/html" or mime.startswith("image/"):
+    if mime.startswith("image/"):
         return "inline"
     if mime in {"application/pdf", "text/plain"} or mime.startswith(("video/", "audio/")):
         return "inline"
     return "attachment"
+
+
+def _stable_file_id(resolved: Path) -> str:
+    return hashlib.sha256(str(resolved).encode()).hexdigest()[:16]
+
+
+def _find_file_by_id(file_id: str, settings: Settings) -> Path | None:
+    files_dir = settings.files_dir
+    if files_dir.is_dir():
+        for path in files_dir.iterdir():
+            if path.is_file() and _stable_file_id(path.resolve()) == file_id:
+                return path.resolve()
+    workspace_dir = settings.workspace_dir
+    if workspace_dir.is_dir():
+        for path in workspace_dir.rglob("*"):
+            if path.is_file() and _stable_file_id(path.resolve()) == file_id:
+                return path.resolve()
+    return None
 
 
 def public_file_url(path: Path, settings: Settings) -> tuple[str, str]:
@@ -72,7 +93,7 @@ def public_file_url(path: Path, settings: Settings) -> tuple[str, str]:
         if registered.resolve() == resolved:
             return f"/files/{file_id}", mime
 
-    file_id = uuid.uuid4().hex[:12]
+    file_id = _stable_file_id(resolved)
     _file_registry[file_id] = resolved
     return f"/files/{file_id}", mime
 
@@ -95,10 +116,12 @@ async def upload_file(
     dest_name = _safe_filename(file.filename or "upload")
     dest_path = settings.files_dir / dest_name
 
-    content = await file.read()
+    content = await file.read(_MAX_UPLOAD_BYTES + 1)
+    if len(content) > _MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Upload too large")
     dest_path.write_bytes(content)
 
-    file_id = uuid.uuid4().hex[:12]
+    file_id = _stable_file_id(dest_path.resolve())
     _file_registry[file_id] = dest_path
 
     return UploadResponse(
@@ -114,6 +137,10 @@ def lookup_served_file(file_id: str, settings: Settings) -> Path | None:
     path = _file_registry.get(file_id)
     if path is not None and path.exists():
         return path
+    found = _find_file_by_id(file_id, settings)
+    if found is not None:
+        _file_registry[file_id] = found
+        return found
     # Fall back to workspace resolution so markdown image references like
     # "chart.png", "files/chart.png", or absolute workspace paths all resolve.
     resolved = resolve_workspace_file(settings, file_id)

@@ -34,8 +34,9 @@ async def _run_telegram(settings) -> None:
 async def _run_web(settings) -> None:
     import uvicorn
 
-    from bark.web.app import app
+    from bark.web.app import create_app
 
+    app = create_app()
     config = uvicorn.Config(app, host=settings.web_host, port=settings.web_port, log_level="info")
     server = uvicorn.Server(config)
     await server.serve()
@@ -63,8 +64,9 @@ async def main() -> None:
 
         import uvicorn
 
-        from bark.web.app import app
+        from bark.web.app import create_app
 
+        app = create_app()
         config = uvicorn.Config(
             app,
             host=settings.web_host,
@@ -81,10 +83,23 @@ async def main() -> None:
                 await bot.session.close()
 
         web_task = asyncio.create_task(server.serve())
+        telegram_task = asyncio.create_task(poll_telegram())
         try:
-            await poll_telegram()
+            done, pending = await asyncio.wait(
+                {web_task, telegram_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+            for task in done:
+                exc = task.exception()
+                if exc is not None:
+                    raise exc
         finally:
-            web_task.cancel()
             scheduler.shutdown(wait=False)
         return
 

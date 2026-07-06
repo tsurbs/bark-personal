@@ -39,6 +39,7 @@ def _settings(**overrides) -> Settings:
         "OPENROUTER_API_KEY": "key",
         "DATABASE_URL": "postgresql+asyncpg://bark:bark@localhost/bark",
         "WEB_SESSION_SECRET": "test-secret",
+        "WEB_PAIRING_CODE": "TESTCODE",
     }
     base.update(overrides)
     return Settings(**base)
@@ -75,7 +76,7 @@ def test_verify_pairing_code_with_expected():
 
 
 def test_verify_pairing_code_dev_mode():
-    assert verify_pairing_code("anything", "")
+    assert not verify_pairing_code("anything", "")
     assert not verify_pairing_code("", "")
 
 
@@ -107,15 +108,16 @@ def test_public_file_url_for_workspace_path(tmp_path):
 def test_content_disposition_type():
     from bark.web.routes.files import content_disposition_type
 
-    assert content_disposition_type("text/html") == "inline"
+    assert content_disposition_type("text/html") == "attachment"
     assert content_disposition_type("image/png") == "inline"
     assert content_disposition_type("application/pdf") == "inline"
     assert content_disposition_type("application/octet-stream") == "attachment"
 
 
-def test_get_file_serves_html_inline(tmp_path, monkeypatch):
+def test_get_file_serves_html_as_attachment(tmp_path, monkeypatch):
     monkeypatch.setenv("WEB_SESSION_SECRET", "secret")
     monkeypatch.setenv("WEB_ENABLED", "true")
+    monkeypatch.setenv("WEB_PAIRING_CODE", "TESTCODE")
     monkeypatch.setenv("WORKSPACE_DIR", str(tmp_path))
     monkeypatch.setattr(
         "bark.web.app.load_pending_reminders",
@@ -142,7 +144,7 @@ def test_get_file_serves_html_inline(tmp_path, monkeypatch):
     response = client.get("/files/report.html")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert response.headers.get("content-disposition", "").startswith("inline")
+    assert response.headers.get("content-disposition", "").startswith("attachment")
     assert "<h1>Hi</h1>" in response.text
 
 
@@ -958,6 +960,7 @@ def test_mount_web_ui_serves_index(tmp_path, monkeypatch):
 
     monkeypatch.setenv("WEB_SESSION_SECRET", "secret")
     monkeypatch.setenv("WEB_ENABLED", "true")
+    monkeypatch.setenv("WEB_PAIRING_CODE", "TESTCODE")
     monkeypatch.setenv("WEB_STATIC_DIR", str(static_dir))
     monkeypatch.setattr(
         "bark.web.app.load_pending_reminders",

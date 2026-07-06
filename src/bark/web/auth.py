@@ -86,8 +86,7 @@ def require_session(request: Request, secret: str) -> SessionPayload:
 
 def verify_pairing_code(provided: str, expected: str) -> bool:
     if not expected.strip():
-        # Dev mode: accept any non-empty code when pairing code is unset
-        return bool(provided.strip())
+        return False
     return hmac.compare_digest(provided.strip(), expected.strip())
 
 

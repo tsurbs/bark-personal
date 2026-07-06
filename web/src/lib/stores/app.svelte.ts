@@ -280,11 +280,12 @@ class AppStore {
 	async submitPairingCode(code: string): Promise<boolean> {
 		this.state.authState = 'checking';
 		try {
-			const ok = await pairWithCode(code);
-			if (!ok) {
+			const result = await pairWithCode(code);
+			if (!result.ok) {
 				this.state.authState = 'needs_pairing';
 				return false;
 			}
+			if (result.token) this.wsToken = result.token;
 		} catch (error) {
 			if (isBackendUnreachable(error)) {
 				this.state.authState = 'error';
@@ -293,12 +294,14 @@ class AppStore {
 			this.state.authState = 'needs_pairing';
 			return false;
 		}
-		try {
-			const session = await rest.getSession();
-			if (session.token) this.wsToken = session.token;
-		} catch {
-			this.state.authState = 'error';
-			return false;
+		if (!this.wsToken) {
+			try {
+				const session = await rest.getSession();
+				if (session.token) this.wsToken = session.token;
+			} catch {
+				this.state.authState = 'error';
+				return false;
+			}
 		}
 		this.state.authState = 'paired';
 		await this.bootstrap();
@@ -1027,6 +1030,7 @@ class AppStore {
 			this.pendingEditUserId = null;
 			this.editTurnActive = false;
 			this.showToast('Cannot edit while offline');
+			void this.reloadActiveMessages();
 		}
 	}
 
@@ -1096,7 +1100,7 @@ class AppStore {
 		return this.state.outboundQueue.length < before;
 	}
 
-	private startTurn(text: string, attachmentPaths: string[], threadId: string): void {
+	private startTurn(text: string, attachmentPaths: string[], threadId: string): boolean {
 		const turnId = crypto.randomUUID();
 		this.state.activeTurnId = turnId;
 		this.state.turnPhase = 'thinking';
@@ -1129,7 +1133,9 @@ class AppStore {
 			}).then(() => this.refreshQueuedOfflineCount());
 			this.state.turnPhase = 'idle';
 			this.state.activeTurnId = null;
+			return false;
 		}
+		return true;
 	}
 
 	cancelTurn(): void {
@@ -1256,9 +1262,7 @@ class AppStore {
 
 	private async sendQueued(msg: { thread_id: string; text: string; attachments?: string[] }): Promise<boolean> {
 		if (this.state.turnPhase !== 'idle') return false;
-		this.startTurn(msg.text, msg.attachments ?? [], msg.thread_id);
-		await this.refreshQueuedOfflineCount();
-		return true;
+		return this.startTurn(msg.text, msg.attachments ?? [], msg.thread_id);
 	}
 
 	private isStaleFrame(frame: ServerFrame): boolean {

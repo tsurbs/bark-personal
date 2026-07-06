@@ -24,8 +24,11 @@
 		const trimmed = value.trim();
 		if (!trimmed || saving) return;
 		saving = true;
-		await onSave(trimmed);
-		saving = false;
+		try {
+			await onSave(trimmed);
+		} finally {
+			saving = false;
+		}
 	}
 
 	function handleKeydown(e: KeyboardEvent) {

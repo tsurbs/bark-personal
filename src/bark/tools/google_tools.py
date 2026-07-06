@@ -1270,7 +1270,7 @@ async def edit_google_doc(
             return "replace requires find."
         return await replace_text_in_google_doc(ctx, document_id, find, replace, match_case)
     if action == "delete":
-        if not end_index:
+        if not start_index or not end_index:
             return "delete requires start_index and end_index."
         return await delete_text_in_google_doc(ctx, document_id, start_index, end_index)
     if action == "rename":

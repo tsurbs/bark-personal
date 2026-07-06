@@ -9,4 +9,4 @@ fi
 
 printf '# Add these to .env for production web access\n'
 printf 'WEB_SESSION_SECRET=%s\n' "$(openssl rand -hex 32)"
-printf 'WEB_PAIRING_CODE=%s\n' "$(openssl rand -hex 4 | tr '[:lower:]' '[:upper:]')"
+printf 'WEB_PAIRING_CODE=%s\n' "$(openssl rand -hex 8 | tr '[:lower:]' '[:upper:]')"
