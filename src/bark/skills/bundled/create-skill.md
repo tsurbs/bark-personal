@@ -21,7 +21,7 @@ After saving, the skill appears in `list_skills` and can be loaded with `read_sk
 3. **Body** must include:
    - **When to use** — triggers / user phrases.
    - **Workflow** — numbered steps naming specific tools (`web_search`, `delegate_research`, `run_python`, `send_file`, etc.).
-   - **Deliverable** — what the user receives in Telegram vs as a file.
+   - **Deliverable** — what the user receives in chat vs in the stage viewer or as a file.
    - **Pitfalls** — limits (timeouts, encoding, approval on destructive tools).
 
 Keep skills focused: one job per skill. Prefer referencing existing tools over inventing new ones.

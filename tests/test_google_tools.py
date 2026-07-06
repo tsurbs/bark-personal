@@ -108,6 +108,59 @@ async def test_create_google_sheet():
 
 
 @pytest.mark.asyncio
+async def test_create_google_doc_with_content():
+    ctx = _ctx()
+    mock_service = MagicMock()
+    mock_docs = MagicMock()
+    mock_service.documents.return_value = mock_docs
+    mock_docs.create.return_value.execute.return_value = {
+        "body": {"content": [{"endIndex": 1}]},
+        "documentId": "doc-99",
+    }
+    mock_docs.batchUpdate.return_value.execute.return_value = {}
+
+    with patch("bark.tools.google_tools._service", return_value=mock_service):
+        result = await google_tools.create_google_doc(ctx, "Notes", content="Hello doc")
+
+    assert "doc-99" in result
+    assert "with content" in result
+    mock_docs.batchUpdate.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_gmail_compose_send_delegates():
+    ctx = _ctx()
+    ctx.deps.approval_manager = MagicMock()
+    ctx.deps.chat_id = 1
+    ctx.deps.approval_manager.request_approval = AsyncMock(return_value=False)
+
+    with patch("bark.tools.google_tools._service", return_value=MagicMock()):
+        result = await google_tools.gmail_compose(
+            ctx, mode="send", to="a@b.com", subject="Hi", body="Body"
+        )
+    assert result == "Email send denied."
+
+
+@pytest.mark.asyncio
+async def test_edit_google_doc_append_delegates():
+    ctx = _ctx()
+    mock_service = MagicMock()
+    mock_docs = MagicMock()
+    mock_service.documents.return_value = mock_docs
+    mock_docs.get.return_value.execute.return_value = {
+        "body": {"content": [{"endIndex": 10}]}
+    }
+    mock_docs.batchUpdate.return_value.execute.return_value = {}
+
+    with patch("bark.tools.google_tools._service", return_value=mock_service):
+        result = await google_tools.edit_google_doc(
+            ctx, action="append", document_id="doc-1", text="more"
+        )
+
+    assert "Appended" in result
+
+
+@pytest.mark.asyncio
 async def test_send_gmail_denied_without_approval():
     ctx = _ctx()
     mock_service = MagicMock()

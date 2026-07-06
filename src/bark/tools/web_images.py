@@ -173,23 +173,12 @@ async def fetch_image(
     url: str,
     caption: str = "",
 ) -> SendFile:
-    """Download an image from a URL and send it in chat.
-
-    Use when you already have a direct image URL — from search results, a page's
-    image list, or a known source. Prefer search_images when the user asks for a
-    photo of something without a specific URL. Use generate_image only when they
-    want a created or edited image.
-    """
+    """Download an image URL and send it in chat."""
     return await _download_and_queue(ctx, url, caption=caption or "Image from the web")
 
 
 async def search_images(ctx: RunContext[AgentDeps], query: str) -> SendFile:
-    """Find a real photo on the web matching a query and send it in chat.
-
-    Searches with Firecrawl, downloads the best match, and delivers it as a Telegram
-    photo. Prefer this over generate_image when the user wants an actual photograph
-    or illustration from the web.
-    """
+    """Search the web for a photo matching a query and send it."""
     settings = ctx.deps.settings
     if not settings.firecrawl_api_key:
         raise ModelRetry("Image search is not configured (set FIRECRAWL_API_KEY).")
@@ -217,27 +206,7 @@ async def search_images(ctx: RunContext[AgentDeps], query: str) -> SendFile:
 
 
 async def firecrawl_page_images(ctx: RunContext[AgentDeps], url: str) -> str:
-    """List image URLs found on a web page using Firecrawl.
+    """Deprecated: use firecrawl_fetch with include_images=True."""
+    from bark.tools.web import firecrawl_fetch
 
-    Use after firecrawl_fetch when you need visuals from a specific page. Pass a
-    chosen URL to fetch_image to download and send it.
-    """
-    settings = ctx.deps.settings
-    if not settings.firecrawl_api_key:
-        return "Firecrawl API key is not configured."
-    try:
-        from firecrawl import AsyncFirecrawl
-
-        client = AsyncFirecrawl(api_key=settings.firecrawl_api_key)
-        result = await client.scrape(url, formats=["images"])
-        image_urls = _collect_firecrawl_image_urls(result)
-        if not image_urls:
-            return f"No images found on {url}."
-        lines = [f"Images on {url} ({len(image_urls)} found):"]
-        for index, image_url in enumerate(image_urls[:30], start=1):
-            lines.append(f"{index}. {image_url}")
-        if len(image_urls) > 30:
-            lines.append(f"... and {len(image_urls) - 30} more")
-        return "\n".join(lines)
-    except Exception as exc:
-        return f"Failed to list page images: {exc}"
+    return await firecrawl_fetch(ctx, url, include_images=True)

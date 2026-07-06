@@ -1,6 +1,8 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
+    ports:
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: bark
       POSTGRES_PASSWORD: bark
@@ -20,11 +22,24 @@ services:
       postgres:
         condition: service_healthy
     env_file: .env
+    ports:
+      - "8080:8080"
     environment:
       DATABASE_URL: postgresql+asyncpg://bark:bark@postgres:5432/bark
       WORKSPACE_DIR: /app/workspace
+      WEB_ENABLED: "true"
+      WEB_PORT: "8080"
+      WEB_STATIC_DIR: /app/web/dist
+      WEB_SECURE_COOKIES: "true"
+      CODING_OPENCODE_COMMAND: /root/.opencode/bin/opencode
+      # Whitelist host paths for link_project symlinks (must match a bind mount below)
+      # CODING_MOUNT_ROOTS: /host/code
     volumes:
       - bark_workspace:/app/workspace
+      - bark_opencode_data:/root/.local/share/opencode
+      - bark_opencode_config:/root/.config/opencode
+      # Optional: mount host code so link_project can symlink into projects/
+      # - ~/code:/host/code:ro
     restart: unless-stopped
 
   browserless:
@@ -39,3 +54,5 @@ services:
 volumes:
   bark_pgdata:
   bark_workspace:
+  bark_opencode_data:
+  bark_opencode_config:

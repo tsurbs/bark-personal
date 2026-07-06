@@ -564,6 +564,7 @@ BARK_COMPOSE_PROFILE=pi ./scripts/backup-db.sh
 ## Related docs
 
 - [docs/HOSTING-PI.md](docs/HOSTING-PI.md) — extended Pi notes (hardware, monitoring, build-on-Pi fallback)
+- [docs/HOSTING-CLOUDFLARE.md](docs/HOSTING-CLOUDFLARE.md) — web PWA over HTTPS via Cloudflare Tunnel
 - [docs/DOCKER.md](docs/DOCKER.md) — CI image tags and GHCR auth
 - [README.md](README.md) — project overview and local dev
 

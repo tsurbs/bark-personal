@@ -45,6 +45,9 @@ async def stream_agent_reply(
     message_history: list | None = None,
     usage_limits: UsageLimits | None = None,
     display_prefix: str | None = None,
+    timer=None,
+    token_tracker=None,
+    model_name: str = "",
 ) -> tuple[str, list[SendFile]]:
     await bot.send_chat_action(chat_id, "typing")
     draft: Message = await bot.send_message(chat_id, "…")
@@ -107,6 +110,9 @@ async def stream_agent_reply(
         usage_limits=usage_limits,
         on_status=on_status,
         on_text=on_text,
+        timer=timer,
+        token_tracker=token_tracker,
+        model_name=model_name,
     )
 
     reply_markup = None

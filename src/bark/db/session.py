@@ -52,6 +52,9 @@ async def get_db_session() -> AsyncGenerator[AsyncSession]:
         yield session
 
 
+get_db = get_db_session
+
+
 async def dispose_engine() -> None:
     global _engine, _session_factory
     if _engine is not None:

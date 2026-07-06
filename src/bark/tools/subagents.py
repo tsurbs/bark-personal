@@ -2,8 +2,8 @@
 
 One tool, `delegate_research`, lets the main agent fan out independent
 research briefs to fresh, read-only subagents that run in parallel on a
-cheap model and return text reports. Subagents have no DB, no Telegram,
-no approval-gated tools — they can only search and read the web — so the
+cheap model and return text reports. Subagents have no DB, no messaging
+surface, and no approval-gated tools — they can only search and read the web — so the
 single-agent architecture and the approval flow are preserved.
 """
 
@@ -65,16 +65,7 @@ async def _run_one(
 
 
 async def delegate_research(ctx: RunContext[AgentDeps], briefs: list[str]) -> str:
-    """Delegate independent research briefs to parallel read-only subagents.
-
-    Use this for sprawling research or evaluation tasks: split the work into
-    self-contained briefs (each must include all context needed, since
-    subagents cannot see this conversation), and you will get back one report
-    per brief. Subagents can only search the web and fetch pages; they cannot
-    use memory, files, email, or any other tools. Prefer 2-4 briefs; each
-    brief should be a paragraph describing what to investigate and what the
-    report should contain.
-    """
+    """Fan out parallel research briefs to subagents. See read_skill('tooling')."""
     settings = ctx.deps.settings
     if not briefs:
         return "No briefs provided."

@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from bark.agent.deps import AgentDeps
 from bark.db.models import Reminder
+from bark.memory.store import get_or_create_chat
 
 
 async def schedule_reminder(
@@ -21,9 +22,7 @@ async def schedule_reminder(
     if chat_id is None or db is None:
         return "No chat context for reminder."
 
-    from bark.memory.store import get_or_create_chat
-
-    await get_or_create_chat(db, chat_id)
+    chat = await get_or_create_chat(db, chat_id)
 
     try:
         fire_at = datetime.fromisoformat(fire_at_iso.replace("Z", "+00:00"))
@@ -33,7 +32,7 @@ async def schedule_reminder(
         return f"Invalid datetime: {fire_at_iso}"
 
     reminder = Reminder(
-        chat_id=chat_id,
+        chat_id=chat.id,
         fire_at=fire_at,
         recurrence=recurrence,
         payload=message,
@@ -54,9 +53,10 @@ async def list_reminders(ctx: RunContext[AgentDeps]) -> str:
     chat_id = ctx.deps.chat_id
     if chat_id is None:
         return "No chat context."
+    chat = await get_or_create_chat(ctx.deps.db, chat_id)
     result = await ctx.deps.db.execute(
         select(Reminder)
-        .where(Reminder.chat_id == chat_id, Reminder.status == "pending")
+        .where(Reminder.chat_id == chat.id, Reminder.status == "pending")
         .order_by(Reminder.fire_at.asc())
     )
     rows = list(result.scalars().all())
@@ -73,8 +73,11 @@ async def list_reminders(ctx: RunContext[AgentDeps]) -> str:
 async def cancel_reminder(ctx: RunContext[AgentDeps], reminder_id: str) -> str:
     """Cancel a reminder by ID prefix."""
     chat_id = ctx.deps.chat_id
+    if chat_id is None:
+        return "No chat context."
+    chat = await get_or_create_chat(ctx.deps.db, chat_id)
     result = await ctx.deps.db.execute(
-        select(Reminder).where(Reminder.chat_id == chat_id, Reminder.status == "pending")
+        select(Reminder).where(Reminder.chat_id == chat.id, Reminder.status == "pending")
     )
     matches = [r for r in result.scalars().all() if r.id.startswith(reminder_id)]
     if not matches:

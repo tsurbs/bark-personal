@@ -7,9 +7,9 @@ export BARK_COMPOSE_PROFILE="${BARK_COMPOSE_PROFILE:-pi}"
 . "$ROOT/scripts/compose-env.sh"
 
 case "$BARK_COMPOSE_PROFILE" in
-  pi|pi-4gb) ;;
+  pi|pi-tunnel|pi-4gb|pi-4gb-tunnel) ;;
   *)
-    echo "pi-compose uses BARK_COMPOSE_PROFILE=pi or pi-4gb (got: $BARK_COMPOSE_PROFILE)" >&2
+    echo "pi-compose uses BARK_COMPOSE_PROFILE=pi, pi-tunnel, pi-4gb, or pi-4gb-tunnel (got: $BARK_COMPOSE_PROFILE)" >&2
     exit 1
     ;;
 esac

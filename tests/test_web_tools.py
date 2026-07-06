@@ -5,7 +5,7 @@ from pydantic_ai import RunContext
 
 from bark.agent.deps import AgentDeps
 from bark.config import Settings
-from bark.tools.web import _format_firecrawl_search_results, web_search
+from bark.tools.web import _format_firecrawl_search_results, firecrawl_fetch, web_search
 
 
 def test_format_firecrawl_search_results():
@@ -66,3 +66,33 @@ async def test_web_search_success():
     assert "A" in result
     assert "http://a" in result
     mock_client.search.assert_awaited_once_with("hello")
+
+
+@pytest.mark.asyncio
+async def test_firecrawl_fetch_include_images():
+    settings = Settings(
+        TELEGRAM_BOT_TOKEN="t",
+        OWNER_TELEGRAM_ID=1,
+        OPENROUTER_API_KEY="k",
+        DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
+        FIRECRAWL_API_KEY="fc-test",
+    )
+    deps = AgentDeps(db=None, settings=settings)
+    ctx = MagicMock(spec=RunContext)
+    ctx.deps = deps
+
+    mock_result = MagicMock()
+    mock_result.markdown = "Page text"
+    mock_result.images = ["https://example.com/a.jpg"]
+    mock_client = AsyncMock()
+    mock_client.scrape = AsyncMock(return_value=mock_result)
+
+    with patch("firecrawl.AsyncFirecrawl", return_value=mock_client):
+        result = await firecrawl_fetch(ctx, "https://example.com/gallery", include_images=True)
+
+    assert "Page text" in result
+    assert "https://example.com/a.jpg" in result
+    mock_client.scrape.assert_awaited_once_with(
+        "https://example.com/gallery",
+        formats=["markdown", "images"],
+    )

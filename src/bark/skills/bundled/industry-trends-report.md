@@ -1,6 +1,6 @@
 ---
 name: industry-trends-report
-description: Research industry trends on the web, synthesize findings, and deliver a PDF report plus a Telegram executive summary.
+description: Research industry trends on the web, synthesize findings, and deliver a PDF report plus a chat executive summary.
 ---
 
 Use this skill when the user wants an industry trends report, market brief, or similar research deliverable.
@@ -74,7 +74,7 @@ Replace non-Latin-1 characters or use `errors="replace"` as shown. Print the out
 ### 5. Deliver
 
 - `send_file` the PDF to the user.
-- In Telegram, send **only** the executive summary (bullets + a few source links). Do not paste the full report into chat.
+- In chat, send **only** the executive summary (bullets + a few source links). Do not paste the full report into the thread.
 
 ### 6. Optional follow-ups
 

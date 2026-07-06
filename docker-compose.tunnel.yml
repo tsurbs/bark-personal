@@ -1,0 +1,21 @@
+# Cloudflare Tunnel overlay — exposes Bark over HTTPS without port forwarding.
+# Requires CLOUDFLARE_TUNNEL_TOKEN in .env (from Zero Trust → Networks → Tunnels).
+#
+# Usage with Pi profiles:
+#   BARK_COMPOSE_PROFILE=pi-tunnel ./scripts/pi-compose up -d --no-build
+#   BARK_COMPOSE_PROFILE=pi-4gb-tunnel ./scripts/pi-compose up -d --no-build
+#
+# In the Cloudflare tunnel dashboard, route your public hostname to:
+#   http://bark:8080
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2025.2.1
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      bark:
+        condition: service_started
+    mem_limit: 64m

@@ -13,7 +13,7 @@ FTS_CONFIG = "english"
 
 async def _recent_past_messages(
     db: AsyncSession,
-    chat_id: int,
+    chat_id: int | str,
     current_thread_id: str,
     limit: int,
 ) -> list[Message]:
@@ -32,7 +32,7 @@ async def _recent_past_messages(
 async def search_past_messages(
     db: AsyncSession,
     settings: Settings,
-    chat_id: int,
+    chat_id: int | str,
     current_thread_id: str,
     query: str,
     *,

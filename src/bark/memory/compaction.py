@@ -50,14 +50,14 @@ async def summarize_session(
     except Exception:
         logfire.warning(
             "session summarization failed",
-            chat_id=chat.telegram_chat_id,
+            chat_id=chat.id,
             thread_id=thread_id,
             message_count=len(messages),
         )
         return None
 
     summary = Summary(
-        chat_id=chat.telegram_chat_id,
+        chat_id=chat.id,
         summary=summary_text,
         through_message_id=messages[-1].id,
         thread_id=thread_id,
@@ -95,7 +95,7 @@ async def maybe_compact_history(
 
     summary_text = await _summarize(to_summarize, settings)
     summary = Summary(
-        chat_id=chat.telegram_chat_id,
+        chat_id=chat.id,
         summary=summary_text,
         through_message_id=to_summarize[-1].id,
     )
@@ -103,7 +103,7 @@ async def maybe_compact_history(
     await db.commit()
 
     synthetic = Message(
-        chat_id=chat.telegram_chat_id,
+        chat_id=chat.id,
         thread_id=chat.thread_id,
         role="assistant",
         content=f"[Earlier conversation summary]\n{summary_text}",
@@ -113,7 +113,7 @@ async def maybe_compact_history(
 
 async def get_latest_session_summary(
     db: AsyncSession,
-    chat_id: int,
+    chat_id: str,
 ) -> tuple[str, datetime] | None:
     result = await db.execute(
         select(Summary)
@@ -130,7 +130,7 @@ async def get_latest_session_summary(
 async def get_relevant_session_summary(
     db: AsyncSession,
     settings: Settings,
-    chat_id: int,
+    chat_id: str,
     user_text: str,
 ) -> tuple[str, datetime] | None:
     if not user_text.strip():

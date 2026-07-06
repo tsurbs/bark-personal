@@ -9,10 +9,17 @@ from rich.console import Console
 from rich.panel import Panel
 
 from bark.cli.approval import CliApprovalManager
-from bark.cli.output import CliStreamRenderer, deliver_files, render_timing, render_tokens
+from bark.cli.output import (
+    CliStreamRenderer,
+    deliver_files,
+    render_llm_debug,
+    render_timing,
+    render_tokens,
+)
 from bark.config import Settings
+from bark.conversation.llm_debug import TurnLlmDebugTracker, should_track_llm_debug
 from bark.conversation.timing import TurnTimer
-from bark.conversation.tokens import TurnTokenTracker
+from bark.conversation.tokens import TurnTokenTracker, should_track_turn_tokens
 from bark.conversation.turn import handle_agent_turn
 from bark.db.session import AsyncSessionLocal
 from bark.mcp import load_mcp_toolsets_from_settings
@@ -37,8 +44,12 @@ class CliSession:
         if not with_scheduler:
             return
 
-        async def notify(chat_id: int, text: str) -> None:
-            if chat_id == self.chat_id:
+        async def notify(chat_db_id: str, text: str) -> None:
+            from bark.memory.store import get_or_create_chat
+
+            async with AsyncSessionLocal() as db:
+                chat = await get_or_create_chat(db, self.chat_id)
+            if chat_db_id == chat.id:
                 self.console.print()
                 self.console.print(Panel(text, title="[bold yellow]Notification[/bold yellow]"))
 
@@ -51,14 +62,16 @@ class CliSession:
             self.scheduler = None
 
     async def run_turn(self, user_text: str) -> str:
+        track = should_track_turn_tokens(self.settings)
         debug = self.settings.debug_timing
         timer = TurnTimer() if debug else None
-        token_tracker = TurnTokenTracker() if debug else None
+        token_tracker = TurnTokenTracker() if track else None
+        llm_debug_tracker = TurnLlmDebugTracker() if should_track_llm_debug(self.settings) else None
         renderer = CliStreamRenderer(self.console)
         renderer.start()
         try:
             async with AsyncSessionLocal() as db:
-                final_text, files = await handle_agent_turn(
+                final_text, files, _rotation = await handle_agent_turn(
                     db,
                     self.settings,
                     self.chat_id,
@@ -70,6 +83,8 @@ class CliSession:
                     deliver_files=None,
                     timer=timer,
                     token_tracker=token_tracker,
+                    llm_debug_tracker=llm_debug_tracker,
+                    surface="cli",
                 )
         finally:
             renderer.stop()
@@ -86,6 +101,8 @@ class CliSession:
                 deliver_files(self.console, files)
             if token_tracker is not None:
                 render_tokens(self.console, token_tracker)
+            if llm_debug_tracker is not None and llm_debug_tracker.has_data():
+                render_llm_debug(self.console, llm_debug_tracker)
         else:
             renderer.finish(final_text)
             deliver_files(self.console, files)

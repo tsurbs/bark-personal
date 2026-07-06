@@ -1,4 +1,4 @@
-"""Telegram inline keyboard tools."""
+"""UI tools for Telegram inline keyboards."""
 
 from pydantic_ai import RunContext
 
@@ -11,19 +11,7 @@ async def attach_buttons(
     ctx: RunContext[AgentDeps],
     rows: list[list[InlineButton]],
 ) -> str:
-    """Attach inline keyboard buttons to the Telegram reply for this turn.
-
-    Use this for menus, choices, pagination, or simple interactive flows.
-    Each button needs a short label (`text`) and an id (`data`, max 61 bytes).
-    When the user taps a button, you will receive a message like
-    "[Button pressed: <label> (<data>)]" so you can continue the flow.
-
-    Example rows:
-    [
-      [{"text": "Yes", "data": "yes"}, {"text": "No", "data": "no"}],
-      [{"text": "More info", "data": "info"}],
-    ]
-    """
+    """Attach inline keyboard buttons. See read_skill('tooling') for layout."""
     if not rows or not any(rows):
         raise ValueError("Provide at least one row with at least one button.")
 

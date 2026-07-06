@@ -14,12 +14,28 @@ from pydantic_ai import RunContext
 
 from bark.agent.deps import AgentDeps
 from bark.google_auth import load_credentials
+from bark.tools.errors import (
+    ErrorCategory,
+    classify_exception,
+    format_tool_error_for_agent,
+    tool_error,
+)
 
 _DRIVE_EXPORT_MIMES = {
     "application/vnd.google-apps.document": "text/plain",
     "application/vnd.google-apps.spreadsheet": "text/csv",
     "application/vnd.google-apps.presentation": "text/plain",
 }
+
+_GOOGLE_NOT_CONFIGURED = tool_error(
+    ErrorCategory.BACKEND,
+    "Google Workspace is not configured (GOOGLE_CREDENTIALS missing).",
+    "Tell the user to set up the Google integration; do not retry.",
+)
+
+
+def _google_failed(action: str, exc: Exception) -> str:
+    return format_tool_error_for_agent(classify_exception(exc, tool_name=f"Google {action}"))
 
 
 def _service(settings, api: str, version: str):
@@ -98,7 +114,7 @@ async def read_gmail_messages(
     """Read recent Gmail messages matching a query (metadata + message IDs)."""
     service = _service(ctx.deps.settings, "gmail", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _read():
         result = (
@@ -127,14 +143,14 @@ async def read_gmail_messages(
         lines = await asyncio.to_thread(_read)
         return "\n".join(lines) if lines else "No messages found."
     except Exception as exc:
-        return f"Gmail read failed: {exc}"
+        return _google_failed("Gmail read", exc)
 
 
 async def read_gmail_message(ctx: RunContext[AgentDeps], message_id: str) -> str:
     """Read a single Gmail message with full body text."""
     service = _service(ctx.deps.settings, "gmail", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _read():
         msg = (
@@ -157,14 +173,14 @@ async def read_gmail_message(ctx: RunContext[AgentDeps], message_id: str) -> str
     try:
         return (await asyncio.to_thread(_read))[:12000]
     except Exception as exc:
-        return f"Gmail read failed: {exc}"
+        return _google_failed("Gmail read", exc)
 
 
 async def draft_gmail(ctx: RunContext[AgentDeps], to: str, subject: str, body: str) -> str:
     """Create a Gmail draft."""
     service = _service(ctx.deps.settings, "gmail", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _draft():
         message = MIMEText(body)
@@ -218,7 +234,7 @@ async def draft_gmail_reply(ctx: RunContext[AgentDeps], message_id: str, body: s
     """Create a reply draft to an existing Gmail message."""
     service = _service(ctx.deps.settings, "gmail", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _draft():
         raw, thread_id = _build_reply_raw(service, message_id, body)
@@ -245,7 +261,7 @@ async def send_gmail(ctx: RunContext[AgentDeps], to: str, subject: str, body: st
 
     service = _service(ctx.deps.settings, "gmail", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _send():
         message = MIMEText(body)
@@ -266,7 +282,7 @@ async def send_gmail_reply(ctx: RunContext[AgentDeps], message_id: str, body: st
     """Send a reply to an existing Gmail message. Requires approval."""
     service = _service(ctx.deps.settings, "gmail", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _preview():
         original = (
@@ -316,7 +332,7 @@ async def modify_gmail_labels(
     """Add or remove Gmail labels on a message (e.g. ARCHIVE, UNREAD, STARRED)."""
     service = _service(ctx.deps.settings, "gmail", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
     if not add_labels and not remove_labels:
         return "Provide add_labels and/or remove_labels."
 
@@ -344,7 +360,7 @@ async def trash_gmail_message(ctx: RunContext[AgentDeps], message_id: str) -> st
 
     service = _service(ctx.deps.settings, "gmail", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _trash():
         service.users().messages().trash(userId="me", id=message_id).execute()
@@ -369,7 +385,7 @@ async def create_calendar_event(
     """Create a Google Calendar event (ISO 8601 datetimes)."""
     service = _service(ctx.deps.settings, "calendar", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     event = {
         "summary": summary,
@@ -398,7 +414,7 @@ async def list_calendar_events(
     """List Google Calendar events in a time range (ISO 8601 datetimes)."""
     service = _service(ctx.deps.settings, "calendar", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _list():
         result = (
@@ -428,14 +444,14 @@ async def list_calendar_events(
             )
         return "\n".join(lines)
     except Exception as exc:
-        return f"Calendar list failed: {exc}"
+        return _google_failed("Calendar list", exc)
 
 
 async def get_calendar_event(ctx: RunContext[AgentDeps], event_id: str) -> str:
     """Get details for a single Google Calendar event."""
     service = _service(ctx.deps.settings, "calendar", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _get():
         return service.events().get(calendarId="primary", eventId=event_id).execute()
@@ -473,7 +489,7 @@ async def update_calendar_event(
     """Update fields on an existing Google Calendar event."""
     service = _service(ctx.deps.settings, "calendar", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _update():
         event = service.events().get(calendarId="primary", eventId=event_id).execute()
@@ -509,7 +525,7 @@ async def delete_calendar_event(ctx: RunContext[AgentDeps], event_id: str) -> st
 
     service = _service(ctx.deps.settings, "calendar", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _delete():
         service.events().delete(calendarId="primary", eventId=event_id).execute()
@@ -529,7 +545,7 @@ async def find_calendar_freebusy(
     """Find free/busy slots on the primary calendar."""
     service = _service(ctx.deps.settings, "calendar", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     body = {
         "timeMin": time_min,
@@ -554,7 +570,7 @@ async def search_drive_files(ctx: RunContext[AgentDeps], query: str) -> str:
     """Search Google Drive files."""
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _search():
         result = (
@@ -580,7 +596,7 @@ async def read_drive_file(ctx: RunContext[AgentDeps], file_id: str) -> str:
     """Read a Drive file as text (exports Google Docs/Sheets/Slides)."""
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _read():
         meta = service.files().get(fileId=file_id, fields="mimeType,name").execute()
@@ -614,7 +630,7 @@ async def create_drive_folder(
     """Create a Google Drive folder."""
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     metadata: dict = {"name": name, "mimeType": "application/vnd.google-apps.folder"}
     if parent_folder_id:
@@ -641,7 +657,7 @@ async def upload_drive_file(
     """Upload a text file to Google Drive."""
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     metadata: dict = {"name": name}
     if parent_folder_id:
@@ -667,7 +683,7 @@ async def rename_drive_file(ctx: RunContext[AgentDeps], file_id: str, new_name: 
     """Rename a Google Drive file or folder."""
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _rename():
         updated = (
@@ -692,7 +708,7 @@ async def move_drive_file(
     """Move a Drive file or folder to a different parent folder."""
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _move():
         current = service.files().get(fileId=file_id, fields="parents").execute()
@@ -727,7 +743,7 @@ async def share_drive_file(
 
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     body = {"type": "user", "role": role, "emailAddress": email}
 
@@ -749,7 +765,7 @@ async def delete_drive_file(ctx: RunContext[AgentDeps], file_id: str) -> str:
 
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _delete():
         service.files().delete(fileId=file_id).execute()
@@ -768,7 +784,7 @@ async def read_google_doc(ctx: RunContext[AgentDeps], document_id: str) -> str:
     """Read a Google Doc as plain text."""
     service = _service(ctx.deps.settings, "docs", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _read():
         doc = service.documents().get(documentId=document_id).execute()
@@ -780,18 +796,32 @@ async def read_google_doc(ctx: RunContext[AgentDeps], document_id: str) -> str:
         return f"Doc read failed: {exc}"
 
 
-async def create_google_doc(ctx: RunContext[AgentDeps], title: str) -> str:
-    """Create a new empty Google Doc."""
+async def create_google_doc(
+    ctx: RunContext[AgentDeps],
+    title: str,
+    content: str = "",
+) -> str:
+    """Create a Google Doc, optionally with initial text."""
     service = _service(ctx.deps.settings, "docs", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _create():
         doc = service.documents().create(body={"title": title}).execute()
-        return doc["documentId"]
+        doc_id = doc["documentId"]
+        if content:
+            end_index = _doc_end_index(doc)
+            _doc_batch_update(
+                service,
+                doc_id,
+                [{"insertText": {"location": {"index": end_index}, "text": content}}],
+            )
+        return doc_id
 
     try:
         doc_id = await asyncio.to_thread(_create)
+        if content:
+            return f"Created doc '{title}' with content (ID: {doc_id})."
         return f"Created doc '{title}' (ID: {doc_id})."
     except Exception as exc:
         return f"Doc creation failed: {exc}"
@@ -802,34 +832,15 @@ async def create_google_doc_with_content(
     title: str,
     content: str,
 ) -> str:
-    """Create a Google Doc and populate it with initial text."""
-    service = _service(ctx.deps.settings, "docs", "v1")
-    if service is None:
-        return "Google credentials are not configured."
-
-    def _create():
-        doc = service.documents().create(body={"title": title}).execute()
-        doc_id = doc["documentId"]
-        end_index = _doc_end_index(doc)
-        _doc_batch_update(
-            service,
-            doc_id,
-            [{"insertText": {"location": {"index": end_index}, "text": content}}],
-        )
-        return doc_id
-
-    try:
-        doc_id = await asyncio.to_thread(_create)
-        return f"Created doc '{title}' with content (ID: {doc_id})."
-    except Exception as exc:
-        return f"Doc creation failed: {exc}"
+    """Deprecated: use create_google_doc with the content parameter."""
+    return await create_google_doc(ctx, title, content=content)
 
 
 async def append_google_doc(ctx: RunContext[AgentDeps], document_id: str, text: str) -> str:
     """Append text to the end of a Google Doc."""
     service = _service(ctx.deps.settings, "docs", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _append():
         doc = service.documents().get(documentId=document_id).execute()
@@ -856,7 +867,7 @@ async def insert_text_into_google_doc(
     """Insert text at a specific index in a Google Doc (1-based body index)."""
     service = _service(ctx.deps.settings, "docs", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _insert():
         _doc_batch_update(
@@ -882,7 +893,7 @@ async def replace_text_in_google_doc(
     """Find and replace all occurrences of text in a Google Doc."""
     service = _service(ctx.deps.settings, "docs", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _replace():
         result = _doc_batch_update(
@@ -915,7 +926,7 @@ async def delete_text_in_google_doc(
     """Delete a range of content from a Google Doc (start inclusive, end exclusive)."""
     service = _service(ctx.deps.settings, "docs", "v1")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _delete():
         _doc_batch_update(
@@ -944,7 +955,7 @@ async def rename_google_doc(ctx: RunContext[AgentDeps], document_id: str, title:
     """Rename a Google Doc (updates the Drive file title)."""
     service = _service(ctx.deps.settings, "drive", "v3")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _rename():
         service.files().update(fileId=document_id, body={"name": title}).execute()
@@ -967,7 +978,7 @@ async def read_google_sheet(
     """Read values from a Google Sheet range."""
     service = _service(ctx.deps.settings, "sheets", "v4")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _read():
         result = (
@@ -989,7 +1000,7 @@ async def get_google_sheet_info(ctx: RunContext[AgentDeps], spreadsheet_id: str)
     """Get spreadsheet metadata including sheet names and dimensions."""
     service = _service(ctx.deps.settings, "sheets", "v4")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _info():
         meta = service.spreadsheets().get(spreadsheetId=spreadsheet_id).execute()
@@ -1017,7 +1028,7 @@ async def create_google_sheet(ctx: RunContext[AgentDeps], title: str) -> str:
     """Create a new Google Spreadsheet."""
     service = _service(ctx.deps.settings, "sheets", "v4")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _create():
         created = service.spreadsheets().create(body={"properties": {"title": title}}).execute()
@@ -1039,7 +1050,7 @@ async def update_google_sheet(
     """Update values in a Google Sheet range."""
     service = _service(ctx.deps.settings, "sheets", "v4")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     body = {"values": values}
 
@@ -1067,7 +1078,7 @@ async def append_google_sheet_rows(
     """Append rows to a Google Sheet."""
     service = _service(ctx.deps.settings, "sheets", "v4")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     body = {"values": values}
 
@@ -1095,7 +1106,7 @@ async def clear_google_sheet_range(
     """Clear all values in a Google Sheet range."""
     service = _service(ctx.deps.settings, "sheets", "v4")
     if service is None:
-        return "Google credentials are not configured."
+        return _GOOGLE_NOT_CONFIGURED
 
     def _clear():
         service.spreadsheets().values().clear(
@@ -1109,3 +1120,191 @@ async def clear_google_sheet_range(
         return f"Cleared {range_name} in spreadsheet {spreadsheet_id}."
     except Exception as exc:
         return f"Sheet clear failed: {exc}"
+
+
+# --- Consolidated tools ---
+
+
+async def gmail_compose(
+    ctx: RunContext[AgentDeps],
+    mode: str,
+    body: str,
+    to: str = "",
+    subject: str = "",
+    reply_to_message_id: str = "",
+) -> str:
+    """Compose Gmail: mode is 'draft' or 'send'.
+
+    For new mail set to/subject/body. For replies set reply_to_message_id.
+    """
+    mode = mode.strip().lower()
+    if mode not in {"draft", "send"}:
+        return "mode must be 'draft' or 'send'."
+    if reply_to_message_id:
+        if mode == "draft":
+            return await draft_gmail_reply(ctx, reply_to_message_id, body)
+        return await send_gmail_reply(ctx, reply_to_message_id, body)
+    if not to.strip():
+        return "Provide to (recipient email) for a new message."
+    if mode == "draft":
+        return await draft_gmail(ctx, to, subject, body)
+    return await send_gmail(ctx, to, subject, body)
+
+
+async def gmail_manage(
+    ctx: RunContext[AgentDeps],
+    action: str,
+    message_id: str,
+    add_labels: list[str] | None = None,
+    remove_labels: list[str] | None = None,
+) -> str:
+    """Manage Gmail messages: action is 'label' or 'trash'."""
+    action = action.strip().lower()
+    if action == "label":
+        return await modify_gmail_labels(ctx, message_id, add_labels, remove_labels)
+    if action == "trash":
+        return await trash_gmail_message(ctx, message_id)
+    return "action must be 'label' or 'trash'."
+
+
+async def google_calendar(
+    ctx: RunContext[AgentDeps],
+    action: str,
+    event_id: str = "",
+    summary: str = "",
+    start_time: str = "",
+    end_time: str = "",
+    description: str = "",
+    location: str = "",
+) -> str:
+    """Mutate Google Calendar events: action is 'create', 'update', or 'delete'."""
+    action = action.strip().lower()
+    if action == "create":
+        if not summary or not start_time or not end_time:
+            return "create requires summary, start_time, and end_time."
+        return await create_calendar_event(ctx, summary, start_time, end_time, description)
+    if action == "update":
+        if not event_id:
+            return "update requires event_id."
+        return await update_calendar_event(
+            ctx,
+            event_id,
+            summary=summary or None,
+            description=description or None,
+            start_time=start_time or None,
+            end_time=end_time or None,
+            location=location or None,
+        )
+    if action == "delete":
+        if not event_id:
+            return "delete requires event_id."
+        return await delete_calendar_event(ctx, event_id)
+    return "action must be 'create', 'update', or 'delete'."
+
+
+async def google_drive(
+    ctx: RunContext[AgentDeps],
+    action: str,
+    file_id: str = "",
+    name: str = "",
+    content: str = "",
+    mime_type: str = "text/plain",
+    parent_folder_id: str = "",
+    new_parent_folder_id: str = "",
+    email: str = "",
+    role: str = "reader",
+) -> str:
+    """Mutate Google Drive files: mkdir, upload, rename, move, share, or delete."""
+    action = action.strip().lower()
+    parent = parent_folder_id or None
+    if action == "mkdir":
+        if not name:
+            return "mkdir requires name."
+        return await create_drive_folder(ctx, name, parent)
+    if action == "upload":
+        if not name:
+            return "upload requires name."
+        return await upload_drive_file(ctx, name, content, mime_type, parent)
+    if action == "rename":
+        if not file_id or not name:
+            return "rename requires file_id and name."
+        return await rename_drive_file(ctx, file_id, name)
+    if action == "move":
+        if not file_id or not new_parent_folder_id:
+            return "move requires file_id and new_parent_folder_id."
+        return await move_drive_file(ctx, file_id, new_parent_folder_id)
+    if action == "share":
+        if not file_id or not email:
+            return "share requires file_id and email."
+        return await share_drive_file(ctx, file_id, email, role)
+    if action == "delete":
+        if not file_id:
+            return "delete requires file_id."
+        return await delete_drive_file(ctx, file_id)
+    return "action must be mkdir, upload, rename, move, share, or delete."
+
+
+async def edit_google_doc(
+    ctx: RunContext[AgentDeps],
+    action: str,
+    document_id: str,
+    text: str = "",
+    index: int = 0,
+    find: str = "",
+    replace: str = "",
+    match_case: bool = True,
+    start_index: int = 0,
+    end_index: int = 0,
+    title: str = "",
+) -> str:
+    """Edit Google Docs: append, insert, replace, delete, or rename."""
+    action = action.strip().lower()
+    if action == "append":
+        return await append_google_doc(ctx, document_id, text)
+    if action == "insert":
+        if not index:
+            return "insert requires index."
+        return await insert_text_into_google_doc(ctx, document_id, index, text)
+    if action == "replace":
+        if not find:
+            return "replace requires find."
+        return await replace_text_in_google_doc(ctx, document_id, find, replace, match_case)
+    if action == "delete":
+        if not start_index or not end_index:
+            return "delete requires start_index and end_index."
+        return await delete_text_in_google_doc(ctx, document_id, start_index, end_index)
+    if action == "rename":
+        if not title:
+            return "rename requires title."
+        return await rename_google_doc(ctx, document_id, title)
+    return "action must be append, insert, replace, delete, or rename."
+
+
+async def google_sheet(
+    ctx: RunContext[AgentDeps],
+    action: str,
+    spreadsheet_id: str = "",
+    title: str = "",
+    range_name: str = "A1:Z50",
+    values: list[list[str]] | None = None,
+) -> str:
+    """Mutate Google Sheets: create, update, append, or clear."""
+    action = action.strip().lower()
+    rows = values or []
+    if action == "create":
+        if not title:
+            return "create requires title."
+        return await create_google_sheet(ctx, title)
+    if action == "update":
+        if not spreadsheet_id or not rows:
+            return "update requires spreadsheet_id, range_name, and values."
+        return await update_google_sheet(ctx, spreadsheet_id, range_name, rows)
+    if action == "append":
+        if not spreadsheet_id or not rows:
+            return "append requires spreadsheet_id, range_name, and values."
+        return await append_google_sheet_rows(ctx, spreadsheet_id, range_name, rows)
+    if action == "clear":
+        if not spreadsheet_id:
+            return "clear requires spreadsheet_id and range_name."
+        return await clear_google_sheet_range(ctx, spreadsheet_id, range_name)
+    return "action must be create, update, append, or clear."

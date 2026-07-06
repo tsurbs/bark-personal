@@ -10,6 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bark.config import Settings
 from bark.db.models import Chat, Message, Summary
 from bark.memory.message_search import search_past_messages
+from bark.memory.store import (
+    find_newest_leaf_descendant,
+    get_active_leaf_id,
+    load_messages_by_thread_id,
+    set_active_leaf,
+)
 
 FTS_CONFIG = "english"
 
@@ -26,7 +32,7 @@ class ThreadMergeResult:
 async def find_past_thread_for_merge(
     db: AsyncSession,
     settings: Settings,
-    chat_id: int,
+    chat_id: int | str,
     current_thread_id: str,
     query: str,
 ) -> tuple[str, str | None] | None:
@@ -115,7 +121,7 @@ async def merge_threads(
             active_thread_updated=False,
         )
 
-    chat_id = chat.telegram_chat_id
+    chat_id = chat.id
 
     count_result = await db.execute(
         select(func.count())
@@ -127,6 +133,15 @@ async def merge_threads(
     )
     messages_merged = count_result.scalar_one()
 
+    source_messages = await load_messages_by_thread_id(db, chat_id, source_thread_id)
+    source_ids = {m.id for m in source_messages}
+    root_ids = [
+        m.id
+        for m in source_messages
+        if m.parent_id is None or m.parent_id not in source_ids
+    ]
+    target_leaf = await get_active_leaf_id(db, chat_id, target_thread_id)
+
     await db.execute(
         update(Message)
         .where(
@@ -135,6 +150,18 @@ async def merge_threads(
         )
         .values(thread_id=target_thread_id)
     )
+
+    if target_leaf and root_ids:
+        await db.execute(
+            update(Message)
+            .where(Message.id.in_(root_ids))
+            .values(parent_id=target_leaf)
+        )
+        newest_source = max(source_messages, key=lambda m: (m.created_at, m.id))
+        new_leaf = await find_newest_leaf_descendant(
+            db, chat_id, target_thread_id, newest_source.id
+        )
+        await set_active_leaf(db, chat_id, target_thread_id, new_leaf)
 
     delete_result = await db.execute(
         delete(Summary).where(

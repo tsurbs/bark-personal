@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 
 class SendFile(BaseModel):
-    """A file to deliver to the user in chat."""
+    """An attachment to show inline in the chat thread with the reply."""
 
     path: Path
     caption: str = ""
@@ -28,6 +28,6 @@ class InlineButton(BaseModel):
 
 
 class InlineKeyboardLayout(BaseModel):
-    """Rows of inline buttons to attach to a Telegram reply."""
+    """Rows of inline buttons to attach to a reply."""
 
     rows: list[list[InlineButton]]

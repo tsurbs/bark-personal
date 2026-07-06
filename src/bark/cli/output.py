@@ -10,6 +10,7 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.table import Table
 
+from bark.conversation.llm_debug import TurnLlmDebugTracker
 from bark.conversation.timing import TurnTimer
 from bark.conversation.tokens import TurnTokenTracker
 from bark.tools.types import SendFile
@@ -76,6 +77,33 @@ def render_tokens(console: Console, tracker: TurnTokenTracker) -> None:
         )
 
     console.print(table)
+
+    if tracker.tools_by_name:
+        top = sorted(tracker.tools_by_name.items(), key=lambda item: -item[1])[:8]
+        tool_table = Table(
+            title="Top tools by schema size",
+            title_style="dim",
+            border_style="dim",
+        )
+        tool_table.add_column("Tool")
+        tool_table.add_column("Tokens", justify="right", style="cyan")
+        for name, tokens in top:
+            tool_table.add_row(name, str(tokens))
+        console.print(tool_table)
+
+
+def render_llm_debug(console: Console, tracker: TurnLlmDebugTracker) -> None:
+    """Print per-request OpenRouter/provider metadata after the turn completes."""
+    from bark.conversation.llm_debug import format_llm_debug_json
+
+    console.print(
+        Panel(
+            format_llm_debug_json(tracker),
+            title="LLM debug",
+            title_style="dim",
+            border_style="dim",
+        )
+    )
 
 
 def render_timing(console: Console, timer: TurnTimer) -> None:

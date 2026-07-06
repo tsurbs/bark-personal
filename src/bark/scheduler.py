@@ -20,7 +20,7 @@ from bark.db.session import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
-MessageSender = Callable[[int, str], Awaitable[None]]
+MessageSender = Callable[[str, str], Awaitable[None]]
 
 _scheduler: AsyncIOScheduler | None = None
 _send_message: MessageSender | None = None
@@ -96,11 +96,29 @@ async def load_pending_reminders() -> None:
                 register_reminder_job_sync(reminder.id, reminder.fire_at, reminder.recurrence)
 
 
+async def _owner_chat_id() -> str | None:
+    if _settings is None:
+        return None
+    from bark.memory.store import get_or_create_chat, get_or_create_web_chat
+
+    async with AsyncSessionLocal() as db:
+        if _settings.web_enabled:
+            chat = await get_or_create_web_chat(db)
+            return chat.id
+        if _settings.telegram_enabled and _settings.owner_telegram_id:
+            chat = await get_or_create_chat(db, _settings.owner_telegram_id)
+            return chat.id
+    return None
+
+
 async def _run_digest() -> None:
     if _send_message is None or _settings is None:
         return
+    owner_chat_id = await _owner_chat_id()
+    if owner_chat_id is None:
+        return
     agent = create_agent(_settings)
-    deps = AgentDeps(db=None, settings=_settings, chat_id=_settings.owner_telegram_id)
+    deps = AgentDeps(db=None, settings=_settings, chat_id=owner_chat_id)
     prompt = "Summarize today's calendar and any important unread email themes. Be brief."
     try:
         result = await agent.run(
@@ -111,7 +129,7 @@ async def _run_digest() -> None:
         body = result.output
     except UsageLimitExceeded as exc:
         body = usage_limit_reply(exc, "")
-    await _send_message(_settings.owner_telegram_id, f"☀️ Morning digest\n\n{body}")
+    await _send_message(owner_chat_id, f"☀️ Morning digest\n\n{body}")
 
 
 def start_scheduler(send_message: MessageSender, settings: Settings) -> AsyncIOScheduler:
