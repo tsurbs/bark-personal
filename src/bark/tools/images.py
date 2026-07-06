@@ -136,17 +136,7 @@ async def generate_image(
     image_size: str | None = None,
     filename: str | None = None,
 ) -> SendFile:
-    """Generate or edit an image from a text prompt.
-
-    For real photos from the web, prefer search_images or fetch_image instead.
-    Use input_images for image-to-image workflows: editing, style transfer, or
-    combining multiple reference images. Each entry may be a local file path or
-    an http(s) URL. When the user sends a photo, pass the saved path from their
-    message (e.g. ``[Image saved at: ...]``).
-
-    aspect_ratio accepts values like 1:1, 16:9, 9:16. image_size accepts 1K,
-    2K, or 4K when supported by the configured model.
-    """
+    """Generate or edit an image. See read_skill('tooling') for options."""
     settings = ctx.deps.settings
     try:
         user_content = _build_user_content(prompt, input_images)

@@ -15,8 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bark.config import Settings
 from bark.conversation.constants import MODEL_PRESETS
-from bark.conversation.turn import prepare_agent_turn
-from bark.memory.store import get_or_create_chat, save_message, start_new_thread
+from bark.conversation.timing import TurnTimer
+from bark.conversation.tokens import TurnTokenTracker, should_track_turn_tokens
+from bark.conversation.turn import handle_agent_turn
+from bark.memory.store import get_or_create_chat, start_new_thread
 from bark.telegram.approval import ApprovalManager
 from bark.telegram.formatting import thread_badge
 from bark.telegram.keyboards import button_label_for_callback, decode_ui_callback_data
@@ -78,6 +80,26 @@ async def _is_addressed_to_bot(message: Message, bot: Bot, settings: Settings) -
     return answer.startswith("YES")
 
 
+async def _telegram_stream(**kwargs) -> tuple[str, list]:
+    bot = kwargs["bot"]
+    chat_id = kwargs["chat_id"]
+    return await stream_agent_reply(
+        bot,
+        chat_id,
+        kwargs["agent"],
+        kwargs["deps"],
+        kwargs["user_text"],
+        message_history=kwargs["history"],
+        usage_limits=kwargs["usage_limits"],
+        display_prefix=kwargs.get("display_prefix"),
+        on_status=kwargs.get("on_status"),
+        on_text=kwargs.get("on_text"),
+        timer=kwargs.get("timer"),
+        token_tracker=kwargs.get("token_tracker"),
+        model_name=kwargs.get("model_name", ""),
+    )
+
+
 async def _handle_agent_turn(
     message: Message,
     bot: Bot,
@@ -86,32 +108,36 @@ async def _handle_agent_turn(
     approval_manager: ApprovalManager,
     user_text: str,
 ) -> None:
-    deps, agent, history, _model_name, chat = await prepare_agent_turn(
+    chat_id = message.chat.id
+    track = should_track_turn_tokens(settings)
+    token_tracker = TurnTokenTracker() if track else None
+    timer = TurnTimer() if settings.debug_timing else None
+
+    def _stream_kwargs(chat) -> dict:
+        display_prefix = thread_badge(chat.thread_id) if settings.thread_badge_enabled else None
+        return {"bot": bot, "chat_id": chat_id, "display_prefix": display_prefix}
+
+    async def _deliver_files(files: list) -> None:
+        try:
+            await send_files(bot, chat_id, files)
+        except Exception:
+            logger.exception("Failed to send assistant files")
+
+    await handle_agent_turn(
         db,
         settings,
-        message.chat.id,
+        chat_id,
         _chat_kind(message),
         user_text,
         approval_manager,
         bot=bot,
+        deliver_files=_deliver_files,
+        timer=timer,
+        token_tracker=token_tracker,
+        stream_fn=_telegram_stream,
+        after_prepare=_stream_kwargs,
+        surface="telegram",
     )
-    await save_message(db, chat, "user", user_text)
-    display_prefix = thread_badge(chat.thread_id) if settings.thread_badge_enabled else None
-    final_text, files = await stream_agent_reply(
-        bot,
-        message.chat.id,
-        agent,
-        deps,
-        user_text,
-        message_history=history,
-        display_prefix=display_prefix,
-    )
-    await save_message(db, chat, "assistant", final_text)
-    if files:
-        try:
-            await send_files(bot, message.chat.id, files)
-        except Exception:
-            logger.exception("Failed to send assistant files")
 
 
 @router.message(CommandStart())

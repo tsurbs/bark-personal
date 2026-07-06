@@ -28,8 +28,8 @@ def _settings(monkeypatch) -> Settings:
 
 
 @pytest.mark.asyncio
-async def test_save_message_stamps_thread_id():
-    chat = Chat(telegram_chat_id=1, thread_id="thread-a")
+async def test_save_message_stamps_thread_id(monkeypatch):
+    chat = Chat(id="chat-1", telegram_chat_id=1, thread_id="thread-a")
     captured: list[Message] = []
     db = AsyncMock()
 
@@ -40,31 +40,44 @@ async def test_save_message_stamps_thread_id():
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
+    monkeypatch.setattr(
+        "bark.memory.store.get_active_leaf_id",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        "bark.memory.store.set_active_leaf",
+        AsyncMock(),
+    )
+
     await save_message(db, chat, "user", "hello")
 
     assert len(captured) == 1
     assert captured[0].thread_id == "thread-a"
-    assert captured[0].chat_id == 1
+    assert captured[0].chat_id == "chat-1"
     assert captured[0].role == "user"
     assert captured[0].content == "hello"
 
 
 @pytest.mark.asyncio
-async def test_load_messages_filters_by_thread():
-    thread_msg = Message(chat_id=1, thread_id="thread-a", role="user", content="hi")
+async def test_load_messages_filters_by_thread(monkeypatch):
+    thread_msg = Message(
+        id="msg-1", chat_id="chat-1", thread_id="thread-a", role="user", content="hi"
+    )
     db = AsyncMock()
-    db.execute = AsyncMock(
-        return_value=MagicMock(scalars=MagicMock(return_value=MagicMock(all=lambda: [thread_msg])))
+
+    monkeypatch.setattr(
+        "bark.memory.store.get_active_leaf_id",
+        AsyncMock(return_value="msg-1"),
+    )
+    monkeypatch.setattr(
+        "bark.memory.store._load_path_to_leaf",
+        AsyncMock(return_value=[thread_msg]),
     )
 
-    chat = Chat(telegram_chat_id=1, thread_id="thread-a")
+    chat = Chat(id="chat-1", telegram_chat_id=1, thread_id="thread-a")
     messages = await load_messages_for_thread(db, chat)
 
     assert messages == [thread_msg]
-    query = db.execute.await_args.args[0]
-    compiled = str(query.compile(compile_kwargs={"literal_binds": True}))
-    assert "thread_id" in compiled
-    assert "thread-a" in compiled
 
 
 @pytest.mark.asyncio
@@ -185,13 +198,15 @@ async def test_prepare_agent_turn_includes_session_summary(monkeypatch):
 
     approval_manager = MagicMock()
     db = AsyncMock()
-    deps, _agent, _history, _model, returned_chat = await prepare_agent_turn(
-        db,
-        settings,
-        42,
-        "private",
-        "hello",
-        approval_manager,
+    deps, _agent, _history, _model, returned_chat, _suggestion, _edit_parent = (
+        await prepare_agent_turn(
+            db,
+            settings,
+            42,
+            "private",
+            "hello",
+            approval_manager,
+        )
     )
 
     assert returned_chat is chat
@@ -219,7 +234,7 @@ async def test_search_past_messages_excludes_current_thread():
         DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
     )
 
-    messages = await search_past_messages(db, settings, 1, "current-thread", "postgres")
+    messages = await search_past_messages(db, settings, "c1", "current-thread", "postgres")
 
     assert messages == [old_msg]
     query = db.execute.await_args.args[0]
@@ -257,7 +272,7 @@ async def test_search_past_messages_returns_old_thread_matches():
         DATABASE_URL="postgresql+asyncpg://bark:bark@localhost/bark",
     )
 
-    messages = await search_past_messages(db, settings, 42, "session-b", "redis")
+    messages = await search_past_messages(db, settings, "c42", "session-b", "redis")
 
     assert messages == [user_msg, assistant_msg]
 
@@ -461,9 +476,9 @@ async def test_get_relevant_session_summary_falls_back_to_latest(monkeypatch):
     )
 
     db = AsyncMock()
-    result = await get_relevant_session_summary(db, settings, 42, "hello")
+    result = await get_relevant_session_summary(db, settings, "c42", "hello")
 
-    latest_mock.assert_awaited_once_with(db, 42)
+    latest_mock.assert_awaited_once_with(db, "c42")
     assert result == ("Latest summary.", ended_at)
 
 
@@ -473,7 +488,7 @@ async def test_get_relevant_session_summary_uses_vector_match(monkeypatch):
 
     settings = _settings(monkeypatch)
     matched = Summary(
-        chat_id=42,
+        chat_id="c42",
         summary="Earlier we discussed redis caching.",
         thread_id="thread-old",
         created_at=datetime(2026, 6, 8, 10, 0),

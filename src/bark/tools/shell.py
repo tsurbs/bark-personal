@@ -6,6 +6,12 @@ from pathlib import Path
 from pydantic_ai import RunContext
 
 from bark.agent.deps import AgentDeps
+from bark.tools.errors import (
+    ErrorCategory,
+    classify_exception,
+    format_tool_error_for_agent,
+    tool_error,
+)
 
 
 async def run_bash(ctx: RunContext[AgentDeps], command: str) -> str:
@@ -26,9 +32,13 @@ async def run_bash(ctx: RunContext[AgentDeps], command: str) -> str:
             output += f"\n--- STDERR ---\n{stderr.decode()}"
         return output or "Command completed with no output."
     except TimeoutError:
-        return "Command timed out after 60 seconds."
+        return tool_error(
+            ErrorCategory.RETRYABLE,
+            "Command timed out after 60 seconds.",
+            "Retry with a simpler command or longer-running approach.",
+        )
     except Exception as exc:
-        return f"Command failed: {exc}"
+        return format_tool_error_for_agent(classify_exception(exc, tool_name="run_bash"))
 
 
 async def run_python(ctx: RunContext[AgentDeps], script: str) -> str:
@@ -55,8 +65,12 @@ async def run_python(ctx: RunContext[AgentDeps], script: str) -> str:
             output += f"\n--- STDERR ---\n{stderr.decode()}"
         return output or "Script completed with no output."
     except TimeoutError:
-        return "Script timed out after 120 seconds."
+        return tool_error(
+            ErrorCategory.RETRYABLE,
+            "Script timed out after 120 seconds.",
+            "Retry with a simpler script or split the work.",
+        )
     except Exception as exc:
-        return f"Script failed: {exc}"
+        return format_tool_error_for_agent(classify_exception(exc, tool_name="run_python"))
     finally:
         script_path.unlink(missing_ok=True)

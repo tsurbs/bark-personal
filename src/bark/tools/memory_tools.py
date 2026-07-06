@@ -33,17 +33,14 @@ async def recall(ctx: RunContext[AgentDeps], query: str) -> str:
 
 
 async def recall_conversation(ctx: RunContext[AgentDeps], query: str) -> str:
-    """Search messages from earlier chat sessions when the user asks about past
-    conversations, decisions, or details that are not in the current session context.
-    Use for questions like "what did we decide last week?" or "what did I say about X
-    before?" — not for long-term facts (use recall for those)."""
+    """Search earlier sessions by query. See read_skill('tooling') for recall vs this."""
     if ctx.deps.db is None or ctx.deps.chat_id is None:
         return "Database is not available."
     chat = await get_or_create_chat(ctx.deps.db, ctx.deps.chat_id)
     messages = await search_past_messages(
         ctx.deps.db,
         ctx.deps.settings,
-        ctx.deps.chat_id,
+        chat.id,
         chat.thread_id,
         query,
     )

@@ -163,6 +163,7 @@ async def test_firecrawl_page_images_lists_urls():
     ctx.deps = deps
 
     mock_result = MagicMock()
+    mock_result.markdown = ""
     mock_result.images = ["https://example.com/a.jpg", "https://example.com/b.png"]
     mock_client = AsyncMock()
     mock_client.scrape = AsyncMock(return_value=mock_result)
@@ -174,5 +175,5 @@ async def test_firecrawl_page_images_lists_urls():
     assert "https://example.com/b.png" in result
     mock_client.scrape.assert_awaited_once_with(
         "https://example.com/gallery",
-        formats=["images"],
+        formats=["markdown", "images"],
     )

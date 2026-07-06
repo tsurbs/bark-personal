@@ -22,7 +22,7 @@ async def merge_threads(ctx: RunContext[AgentDeps], query: str) -> str:
     match = await find_past_thread_for_merge(
         ctx.deps.db,
         ctx.deps.settings,
-        ctx.deps.chat_id,
+        chat.id,
         chat.thread_id,
         query,
     )

@@ -20,7 +20,7 @@ def _settings() -> Settings:
 
 
 @pytest.mark.asyncio
-async def test_merge_threads_reassigns_messages_and_deletes_summaries():
+async def test_merge_threads_reassigns_messages_and_deletes_summaries(monkeypatch):
     chat = Chat(telegram_chat_id=1, thread_id="target-thread")
     db = AsyncMock()
     count_result = MagicMock()
@@ -29,6 +29,15 @@ async def test_merge_threads_reassigns_messages_and_deletes_summaries():
     delete_result.rowcount = 2
     db.execute = AsyncMock(side_effect=[count_result, MagicMock(), delete_result])
     db.commit = AsyncMock()
+
+    monkeypatch.setattr(
+        "bark.memory.thread_merge.load_messages_by_thread_id",
+        AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        "bark.memory.thread_merge.get_active_leaf_id",
+        AsyncMock(return_value=None),
+    )
 
     result = await merge_threads(
         db,
@@ -55,7 +64,7 @@ async def test_merge_threads_reassigns_messages_and_deletes_summaries():
 
 
 @pytest.mark.asyncio
-async def test_merge_threads_repoints_active_thread_when_source_was_active():
+async def test_merge_threads_repoints_active_thread_when_source_was_active(monkeypatch):
     chat = Chat(telegram_chat_id=1, thread_id="source-thread")
     db = AsyncMock()
     count_result = MagicMock()
@@ -64,6 +73,15 @@ async def test_merge_threads_repoints_active_thread_when_source_was_active():
     delete_result.rowcount = 1
     db.execute = AsyncMock(side_effect=[count_result, MagicMock(), delete_result])
     db.commit = AsyncMock()
+
+    monkeypatch.setattr(
+        "bark.memory.thread_merge.load_messages_by_thread_id",
+        AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        "bark.memory.thread_merge.get_active_leaf_id",
+        AsyncMock(return_value=None),
+    )
 
     result = await merge_threads(
         db,

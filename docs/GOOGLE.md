@@ -79,12 +79,8 @@ GOOGLE_CREDENTIALS_PATH=/app/secrets/google-credentials.json
 |------|-------------|----------|
 | `read_gmail_messages` | Search/list recent mail (includes message IDs) | No |
 | `read_gmail_message` | Read full message body | No |
-| `draft_gmail` | Create a draft | No |
-| `draft_gmail_reply` | Create a reply draft | No |
-| `send_gmail` | Send email | **Yes** |
-| `send_gmail_reply` | Send a reply in-thread | **Yes** |
-| `modify_gmail_labels` | Archive, star, mark read/unread, etc. | No |
-| `trash_gmail_message` | Move message to trash | **Yes** |
+| `gmail_compose` | `mode=draft` or `send`; new mail uses `to`/`subject`/`body`; replies use `reply_to_message_id` | **Yes** when `mode=send` |
+| `gmail_manage` | `action=label` (add/remove labels) or `action=trash` | **Yes** for trash |
 
 ### Calendar
 
@@ -92,10 +88,8 @@ GOOGLE_CREDENTIALS_PATH=/app/secrets/google-credentials.json
 |------|-------------|----------|
 | `list_calendar_events` | List events in a time range (includes event IDs) | No |
 | `get_calendar_event` | Event details | No |
-| `create_calendar_event` | Create an event | No |
-| `update_calendar_event` | Update summary, times, location, etc. | No |
-| `delete_calendar_event` | Delete an event | **Yes** |
 | `find_calendar_freebusy` | Free/busy query | No |
+| `google_calendar` | `action=create`, `update`, or `delete` | **Yes** for delete |
 
 ### Drive
 
@@ -103,25 +97,15 @@ GOOGLE_CREDENTIALS_PATH=/app/secrets/google-credentials.json
 |------|-------------|----------|
 | `search_drive_files` | Drive search (includes file IDs) | No |
 | `read_drive_file` | Export/read file as text | No |
-| `create_drive_folder` | New folder | No |
-| `upload_drive_file` | Upload a text file | No |
-| `rename_drive_file` | Rename file or folder | No |
-| `move_drive_file` | Move to another folder | No |
-| `share_drive_file` | Share with an email address | **Yes** |
-| `delete_drive_file` | Permanently delete | **Yes** |
+| `google_drive` | `action=mkdir`, `upload`, `rename`, `move`, `share`, or `delete` | **Yes** for share/delete |
 
 ### Docs
 
 | Tool | Description | Approval |
 |------|-------------|----------|
 | `read_google_doc` | Read as plain text | No |
-| `create_google_doc` | Create empty doc | No |
-| `create_google_doc_with_content` | Create with initial text | No |
-| `append_google_doc` | Append to end | No |
-| `insert_text_into_google_doc` | Insert at index | No |
-| `replace_text_in_google_doc` | Find and replace all | No |
-| `delete_text_in_google_doc` | Delete index range | No |
-| `rename_google_doc` | Rename title | No |
+| `create_google_doc` | Create doc (optional initial `content`) | No |
+| `edit_google_doc` | `action=append`, `insert`, `replace`, `delete`, or `rename` | No |
 
 ### Sheets
 
@@ -129,10 +113,7 @@ GOOGLE_CREDENTIALS_PATH=/app/secrets/google-credentials.json
 |------|-------------|----------|
 | `read_google_sheet` | Read a range | No |
 | `get_google_sheet_info` | Metadata and tab names | No |
-| `create_google_sheet` | New spreadsheet | No |
-| `update_google_sheet` | Overwrite a range | No |
-| `append_google_sheet_rows` | Append rows | No |
-| `clear_google_sheet_range` | Clear values in range | No |
+| `google_sheet` | `action=create`, `update`, `append`, or `clear` | No |
 
 **Re-authorize after scope changes:** if Drive write tools fail with insufficient permissions, run `bark-cli google-auth` again so the full Drive scope is granted.
 
